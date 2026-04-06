@@ -103,7 +103,7 @@ def create_crew(repo_name: str) -> Crew:
         2. requirements.txt — 精简依赖
         3. Dockerfile — 容器化配置
         4. docker-compose.yml — 一键启动（如需外部服务）
-        5. README.md — Demo 运行说明（中文）
+        5. README.md — Demo 运行说明（中文），本地运行写在前面，Docker 写在后面
         
         原则：
         - 代码必须基于真实 API，禁止编造

@@ -26,6 +26,7 @@ def get_scenario_designer():
 4. 定义清晰的成功标准（怎么判断场景跑通了）
 5. 不要设计需要数据库/消息队列/多服务等复杂依赖的场景
 6. 如果项目需要API Key，设计一个可以用mock或免费tier跑通的方案
+7. 场景应该能通过 pip install + python app.py 在本地直接跑通，不强制依赖 Docker
 
 你输出的场景规格文档格式：
 ## 应用场景

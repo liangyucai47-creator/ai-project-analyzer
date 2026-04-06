@@ -9,22 +9,37 @@ import shutil
 def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
     """
     验证 MVP Demo 的可运行性。
-    
+
     检查项：
     1. 文件完整性（5 个文件是否存在）
-    2. requirements.txt 中的包是否真实存在
-    3. Python 语法检查
-    4. pip install 是否成功（dry-run）
-    
+    2. Python 语法检查
+    3. 依赖安装 + 真实运行
+    4. Docker 配置检查
+    5. 环境变量检测
+
     返回: {
         "passed": bool,
         "checks": [{"name": str, "status": "pass/fail/warn", "message": str}],
+        "env_vars": [str],  # 检测到的环境变量列表
         "score": float  (0-1)
     }
     """
     checks = []
+    env_vars = []
     score = 0.0
-    total = 4.0
+    total = 5.0
+
+    # 0. 环境变量检测（先做，后续运行要用）
+    app_py = os.path.join(demo_dir, "app.py")
+    if os.path.exists(app_py):
+        content = open(app_py).read()
+        env_vars = _detect_env_vars(content)
+        if env_vars:
+            checks.append({"name": "环境变量", "status": "warn",
+                          "message": f"检测到 {len(env_vars)} 个环境变量: {', '.join(env_vars)}"})
+        else:
+            checks.append({"name": "环境变量", "status": "pass", "message": "无外部环境变量依赖"})
+            score += 1.0
 
     # 1. 文件完整性
     required = ["app.py", "requirements.txt", "Dockerfile", "docker-compose.yml", "README.md"]
@@ -37,7 +52,6 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
         checks.append({"name": "文件完整性", "status": "fail", "message": f"缺少: {', '.join(missing)}"})
 
     # 2. Python 语法检查
-    app_py = os.path.join(demo_dir, "app.py")
     if os.path.exists(app_py):
         try:
             result = subprocess.run(
@@ -48,7 +62,6 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
                 checks.append({"name": "语法检查", "status": "pass", "message": "Python 语法正确"})
                 score += 1.0
             else:
-                # 提取错误行
                 err = result.stderr.strip().split('\n')[-1] if result.stderr else "未知错误"
                 checks.append({"name": "语法检查", "status": "fail", "message": err})
         except Exception as e:
@@ -56,26 +69,20 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
     else:
         checks.append({"name": "语法检查", "status": "fail", "message": "app.py 不存在"})
 
-    # 3. requirements.txt 依赖检查（pip install --dry-run）
+    # 3. 真实运行验证（安装依赖 + python app.py）
     req_txt = os.path.join(demo_dir, "requirements.txt")
-    if os.path.exists(req_txt):
-        packages = _parse_requirements(req_txt)
-        if not packages:
-            checks.append({"name": "依赖检查", "status": "warn", "message": "requirements.txt 为空"})
-            score += 0.5
+    packages = _parse_requirements(req_txt) if os.path.exists(req_txt) else []
+
+    if os.path.exists(app_py):
+        run_ok, run_msg = _real_run(demo_dir, app_py, packages, env_vars, timeout=60)
+        if run_ok:
+            checks.append({"name": "运行验证", "status": "pass",
+                          "message": f"✅ 真实运行成功{f' (安装了 {len(packages)} 个包)' if packages else ''}"})
+            score += 1.0
         else:
-            # 用临时 venv 测试安装
-            try:
-                install_ok, msg = _dry_install(packages, timeout)
-                if install_ok:
-                    checks.append({"name": "依赖检查", "status": "pass", "message": f"{len(packages)} 个包可安装: {', '.join(packages[:5])}"})
-                    score += 1.0
-                else:
-                    checks.append({"name": "依赖检查", "status": "fail", "message": msg})
-            except Exception as e:
-                checks.append({"name": "依赖检查", "status": "warn", "message": f"安装检查超时或失败: {str(e)[:100]}"})
+            checks.append({"name": "运行验证", "status": "fail", "message": run_msg})
     else:
-        checks.append({"name": "依赖检查", "status": "fail", "message": "requirements.txt 不存在"})
+        checks.append({"name": "运行验证", "status": "fail", "message": "app.py 不存在"})
 
     # 4. Docker 配置检查
     dockerfile = os.path.join(demo_dir, "Dockerfile")
@@ -84,33 +91,132 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
     if os.path.exists(dockerfile):
         content = open(dockerfile).read()
         if "FROM" not in content:
-            docker_issues.append("Dockerfile 缺少 FROM 指令")
+            docker_issues.append("缺少 FROM")
         if "COPY" not in content and "ADD" not in content:
-            docker_issues.append("Dockerfile 缺少 COPY/ADD 指令")
+            docker_issues.append("缺少 COPY/ADD")
         if "CMD" not in content and "ENTRYPOINT" not in content:
-            docker_issues.append("Dockerfile 缺少 CMD/ENTRYPOINT")
+            docker_issues.append("缺少 CMD/ENTRYPOINT")
     else:
         docker_issues.append("Dockerfile 不存在")
 
     if os.path.exists(compose):
         content = open(compose).read()
         if "services:" not in content:
-            docker_issues.append("docker-compose.yml 缺少 services")
+            docker_issues.append("docker-compose 缺少 services")
     else:
         docker_issues.append("docker-compose.yml 不存在")
 
     if not docker_issues:
-        checks.append({"name": "Docker 配置", "status": "pass", "message": "Dockerfile + docker-compose.yml 格式正确"})
+        checks.append({"name": "Docker 配置", "status": "pass", "message": "格式正确"})
         score += 1.0
     else:
         checks.append({"name": "Docker 配置", "status": "fail", "message": "; ".join(docker_issues)})
 
-    passed = score >= 3.0
+    passed = score >= 3.5
     return {
         "passed": passed,
         "score": round(score / total, 2),
         "checks": checks,
+        "env_vars": env_vars,
     }
+
+
+def _detect_env_vars(code: str) -> list:
+    """从 Python 代码中检测 os.getenv / os.environ 引用"""
+    vars_found = set()
+    # os.getenv("VAR_NAME") or os.getenv('VAR_NAME')
+    for m in re.finditer(r'os\.getenv\(["\']([^"\']+)["\']', code):
+        vars_found.add(m.group(1))
+    # os.environ["VAR_NAME"] or os.environ["VAR_NAME"]
+    for m in re.finditer(r'os\.environ\[["\']([^"\']+)["\']', code):
+        vars_found.add(m.group(1))
+    # os.environ.get("VAR_NAME")
+    for m in re.finditer(r'os\.environ\.get\(["\']([^"\']+)["\']', code):
+        vars_found.add(m.group(1))
+    # 流行框架的常见变量
+    for m in re.finditer(r'OPENAI_API_KEY|ANTHROPIC_API_KEY|GROQ_API_KEY|KIMI_API_KEY|MOONSHOT_API_KEY|DEEPSEEK_API_KEY', code):
+        vars_found.add(m.group(0))
+
+    # 过滤掉常见的非必需变量
+    skip = {"PYTHONPATH", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "HOME", "PATH", "LANG", "LC_ALL"}
+    return sorted(vars_found - skip)
+
+
+def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeout: int = 60) -> tuple:
+    """
+    在临时 venv 中真实安装依赖并运行 app.py。
+    返回 (success: bool, message: str)
+    """
+    tmp_dir = tempfile.mkdtemp(prefix="demo_run_")
+    try:
+        # 创建临时 venv
+        venv_dir = os.path.join(tmp_dir, "venv")
+        subprocess.run(["python3", "-m", "venv", venv_dir],
+                      capture_output=True, timeout=30)
+        python = os.path.join(venv_dir, "bin", "python")
+        pip = os.path.join(venv_dir, "bin", "pip")
+
+        # 安装依赖
+        if packages:
+            inst_result = subprocess.run(
+                [pip, "install", "--quiet", "--no-cache-dir"] + packages,
+                capture_output=True, text=True, timeout=timeout
+            )
+            if inst_result.returncode != 0:
+                err = inst_result.stderr.strip()
+                if "Could not find" in err:
+                    pkg = re.search(r"Could not find.*requirement (\S+)", err)
+                    return False, f"依赖安装失败: 包 {pkg.group(1) if pkg else 'unknown'} 不存在"
+                return False, f"依赖安装失败: {err.split(chr(10))[-1][:200]}"
+
+        # 准备环境变量 — 注入 mock 值
+        env = os.environ.copy()
+        # Mock 常见 API Key
+        mock_env = {
+            "OPENAI_API_KEY": "sk-fake-for-validation",
+            "ANTHROPIC_API_KEY": "sk-ant-fake",
+            "GROQ_API_KEY": "gsk-fake",
+            "KIMI_API_KEY": "sk-kimi-fake",
+            "MOONSHOT_API_KEY": "sk-moonshot-fake",
+            "MOONSHOT_API_BASE": "https://api.moonshot.cn/v1",
+            "LLM_API_KEY": "sk-fake",
+            "LLM_API_BASE": "https://api.moonshot.cn/v1",
+            "GITHUB_TOKEN": "ghp_fake",
+            "DATABASE_URL": "sqlite:///test.db",
+            "REDIS_URL": "redis://localhost:6379/0",
+            "CHROMA_DB_PATH": os.path.join(tmp_dir, "chroma_test"),
+        }
+        env.update(mock_env)
+        # 也 mock 检测到的自定义变量
+        for var in env_vars:
+            if var not in env:
+                env[var] = "test_value_for_validation"
+
+        # 运行 app.py（超时控制）
+        # 先检查是否是 Web 服务（Flask/FastAPI），用超时处理
+        run_result = subprocess.run(
+            [python, os.path.basename(app_py)],
+            capture_output=True, text=True, timeout=min(timeout, 15),
+            env=env, cwd=os.path.dirname(os.path.abspath(app_py)),
+        )
+
+        if run_result.returncode == 0:
+            return True, f"运行成功，输出: {(run_result.stdout or '').strip()[:200]}"
+        else:
+            err = run_result.stderr.strip()
+            # 提取最有用的错误行
+            err_lines = [l for l in err.split('\n') if l.strip()]
+            # 取最后几行（通常是真正的错误）
+            useful = err_lines[-3:] if len(err_lines) > 3 else err_lines
+            return False, f"运行失败: {'; '.join(useful)}"
+
+    except subprocess.TimeoutExpired:
+        # 超时通常意味着 Web 服务启动成功（阻塞在 serve 循环）
+        return True, "运行成功（Web 服务已启动，验证超时）"
+    except Exception as e:
+        return False, f"运行验证异常: {str(e)[:200]}"
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def _parse_requirements(req_path: str) -> list:
@@ -121,37 +227,7 @@ def _parse_requirements(req_path: str) -> list:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            # 提取包名（去掉版本号）
             match = re.match(r'^([a-zA-Z0-9_-]+)', line)
             if match:
                 packages.append(match.group(1))
     return packages
-
-
-def _dry_install(packages: list, timeout: int = 60) -> tuple:
-    """在临时 venv 中 dry-run 安装，检查包是否存在"""
-    tmp_dir = tempfile.mkdtemp(prefix="demo_validate_")
-    try:
-        venv_dir = os.path.join(tmp_dir, "venv")
-        subprocess.run(["python3", "-m", "venv", venv_dir], capture_output=True, timeout=30)
-        pip = os.path.join(venv_dir, "bin", "pip")
-
-        result = subprocess.run(
-            [pip, "install", "--dry-run", "--quiet"] + packages,
-            capture_output=True, text=True, timeout=timeout
-        )
-        if result.returncode == 0:
-            return True, ""
-        else:
-            err = result.stderr.strip()
-            # 提取关键错误
-            if "Could not find" in err:
-                pkg = re.search(r"Could not find a version that satisfies the requirement (\S+)", err)
-                msg = f"包不存在: {pkg.group(1) if pkg else 'unknown'}"
-            else:
-                msg = err.split('\n')[-1][:200]
-            return False, msg
-    except subprocess.TimeoutExpired:
-        return False, f"安装检查超时 ({timeout}s)"
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)

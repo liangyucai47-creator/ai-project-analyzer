@@ -85,10 +85,11 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                 validation = validate_demo(demo_path)
                 with get_db_ctx() as conn:
                     conn.execute(
-                        """INSERT INTO demo_validations (task_id, passed, score, checks_json)
-                           VALUES (?, ?, ?, ?)""",
+                        """INSERT INTO demo_validations (task_id, passed, score, checks_json, env_vars)
+                           VALUES (?, ?, ?, ?, ?)""",
                         (task_id, validation["passed"], validation["score"],
-                         json.dumps(validation["checks"], ensure_ascii=False)),
+                         json.dumps(validation["checks"], ensure_ascii=False),
+                         json.dumps(validation.get("env_vars", []), ensure_ascii=False)),
                     )
                 if validation["passed"]:
                     print(f"✅ Demo 验证通过 (score={validation['score']})")

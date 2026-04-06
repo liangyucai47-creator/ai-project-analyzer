@@ -72,6 +72,7 @@ def init_db():
             passed INTEGER DEFAULT 0,
             score REAL DEFAULT 0,
             checks_json TEXT,
+            env_vars TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 

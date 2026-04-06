@@ -78,6 +78,9 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
             saved_files = _save_demo_files(task_id, mvp_content)
             print(f"📦 保存了 {len(saved_files)} 个 MVP 文件")
 
+            # 清理 demo 目录中的非代码文件（视频、音频、临时数据等）
+            _cleanup_demo_artifacts(demo_dir)
+
             # 验证 Demo 可运行性
             from config import DEMO_DIR
             demo_dir = os.path.join(DEMO_DIR, str(task_id))
@@ -109,36 +112,52 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                         print(f"  {icon} {c['name']}: {c['message']}")
 
                     # 自动修复循环（最多 2 次）
-                    if progress_queue:
-                        progress_queue.put({
-                            "type": "status", "agent": "mvp_generator",
-                            "message": f"⚠️ Demo 验证未通过，尝试自动修复..."
-                        })
+                    # 只对简单错误触发自动修复（语法/import/配置错误）
+                    # 复杂错误（LLM调用失败、网络超时等）跳过，节省 token
+                    simple_errors = []
+                    complex_errors = []
+                    for c in validation.get("checks", []):
+                        if c["status"] == "fail":
+                            msg = c["message"]
+                            if any(k in msg for k in ["SyntaxError", "ModuleNotFoundError",
+                                    "ImportError", "config", "temperature", "not a valid"]):
+                                simple_errors.append(msg)
+                            else:
+                                complex_errors.append(msg)
 
-                    fix_result = _auto_fix_demo(demo_dir, mvp_content, repo_name, validation)
-                    if fix_result:
-                        print(f"🔧 自动修复成功")
+                    if simple_errors and not complex_errors:
                         if progress_queue:
                             progress_queue.put({
                                 "type": "status", "agent": "mvp_generator",
-                                "message": f"🔧 Demo 修复成功，重新验证..."
+                                "message": f"⚠️ Demo 验证未通过（简单错误），尝试自动修复..."
                             })
-                        # 重新验证
-                        validation2 = validate_demo(demo_dir)
-                        with get_db_ctx() as conn:
-                            conn.execute(
-                                """UPDATE demo_validations SET passed=?, score=?, checks_json=?
-                                   WHERE task_id=?""",
-                                (validation2["passed"], validation2["score"],
-                                 json.dumps(validation2["checks"], ensure_ascii=False),
-                                 task_id),
-                            )
-                        if validation2["passed"]:
-                            print(f"✅ 修复后验证通过 (score={validation2['score']})")
+
+                        fix_result = _auto_fix_demo(demo_dir, mvp_content, repo_name, validation)
+                        if fix_result:
+                            print(f"🔧 自动修复成功")
+                            if progress_queue:
+                                progress_queue.put({
+                                    "type": "status", "agent": "mvp_generator",
+                                    "message": f"🔧 Demo 修复成功，重新验证..."
+                                })
+                            # 重新验证
+                            validation2 = validate_demo(demo_dir)
+                            with get_db_ctx() as conn:
+                                conn.execute(
+                                    """UPDATE demo_validations SET passed=?, score=?, checks_json=?
+                                       WHERE task_id=?""",
+                                    (validation2["passed"], validation2["score"],
+                                     json.dumps(validation2["checks"], ensure_ascii=False),
+                                     task_id),
+                                )
+                            if validation2["passed"]:
+                                print(f"✅ 修复后验证通过 (score={validation2['score']})")
+                            else:
+                                print(f"⚠️ 修复后仍未通过 (score={validation2['score']})")
                         else:
-                            print(f"⚠️ 修复后仍未通过 (score={validation2['score']})")
-                    else:
-                        print(f"🔧 自动修复失败或超时")
+                            print(f"🔧 自动修复失败")
+                    elif complex_errors:
+                        print(f"⚠️ 复杂错误，跳过自动修复: {complex_errors[0][:80]}")
 
         # 记录 token 用量和成本估算
         if hasattr(result, 'token_usage') and result.token_usage:
@@ -185,6 +204,27 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                 (str(e)[:500], task_id),
             )
         raise
+
+
+def _cleanup_demo_artifacts(demo_dir: str):
+    """清理 demo 目录中的非代码产物（视频、音频、临时数据等）"""
+    _ARTIFACT_EXTS = {'.mp4', '.webm', '.mkv', '.mov', '.avi', '.flv', '.mp3', '.wav',
+                      '.ogg', '.png', '.jpg', '.jpeg', '.gif'}
+    cleaned = []
+    for root, dirs, files in os.walk(demo_dir):
+        for f in files:
+            ext = os.path.splitext(f)[1].lower()
+            if ext in _ARTIFACT_EXTS:
+                path = os.path.join(root, f)
+                os.remove(path)
+                cleaned.append(f)
+        # 删除空目录
+        for d in dirs:
+            dirpath = os.path.join(root, d)
+            if not os.listdir(dirpath):
+                os.rmdir(dirpath)
+    if cleaned:
+        print(f"🧹 清理了 {len(cleaned)} 个产物文件: {', '.join(cleaned[:3])}")
 
 
 def _agent_name_from_task(idx: int) -> str:

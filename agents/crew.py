@@ -122,6 +122,17 @@ def create_crew(repo_name: str) -> Crew:
              - bigmodel.cn → "glm-4-flash"
           e. 如果项目本身内置了 LLM 调用（如 mem0），它也会自动使用注入的变量
           f. ⚠️ Moonshot API 的 temperature 必须为 1（不支持其他值）
+          g. 所有 LLM API 调用必须包裹在 try/except 中，失败时打印错误并降级为 mock 数据
+             （不要让 Demo 因 LLM 调用失败而整体崩溃）
+             降级示例：
+             ```python
+             try:
+                 response = client.chat.completions.create(...)
+                 result = response.choices[0].message.content
+             except Exception as e:
+                 print(f"⚠️ LLM 调用失败: {{e}}，使用 mock 数据")
+                 result = "[mock] 这是模拟的 LLM 响应"
+             ```
         - 如果场景不需要 LLM（纯本地计算），则在 README 中说明无需 LLM
         """,
         agent=mvp_generator,

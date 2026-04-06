@@ -17,6 +17,13 @@ storage/*.db
 storage/*.db-shm
 storage/*.db-wal
 
+# Output（保留报告，忽略下载产物）
+output/reports/*/demo/downloads/
+output/reports/*/demo/*.mp4
+output/reports/*/demo/*.webm
+output/reports/*/demo/*.mkv
+output/reports/*/demo/*.json
+
 # IDE
 .vscode/
 .idea/

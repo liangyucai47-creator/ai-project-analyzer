@@ -1,9 +1,18 @@
 # Mem0 AI 最小可运行 Demo
 
-这是 [mem0ai/mem0](https://github.com/mem0ai/mem0) 的最小可运行演示，展示 AI Agent 的长期记忆层核心功能。
+基于 [mem0ai/mem0](https://github.com/mem0ai/mem0) 的记忆层演示，展示数据分析师跨会话复用历史分析结果的场景。
+
+## 🎯 场景说明
+
+**用户角色**：数据分析师  
+**核心需求**：在不同数据分析任务中复用历史分析结果  
+**验证能力**：
+- ✅ 跨会话记忆保持
+- ✅ 向量存储与相似度检索
+- ✅ 结构化数据（JSON）记忆提取
 
 ## 🚀 快速开始
 
-### 1. 准备环境
+### 方式一：Docker 一键启动（推荐）
 
-确保你已安装 Docker 和 Docker Compose，并准备好 OpenAI API Key。
+1. **设置环境变量**

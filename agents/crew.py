@@ -1,8 +1,9 @@
-"""CrewAI Crew 编排 — 4 Agent 流水线"""
+"""CrewAI Crew 编排 — 5 Agent 流水线（含场景设计）"""
 import os
 from crewai import Task, Crew, Process
 from agents.researcher import create as create_researcher
 from agents.analyst import create as create_analyst
+from agents.scenario_designer import get_scenario_designer
 from agents.mvp_generator import create as create_mvp_generator
 from agents.reviewer import create as create_reviewer
 from tools.github_tools import (
@@ -16,6 +17,7 @@ def create_crew(repo_name: str) -> Crew:
 
     researcher = create_researcher()
     analyst = create_analyst()
+    scenario_designer = get_scenario_designer()
     mvp_generator = create_mvp_generator()
     reviewer = create_reviewer()
 
@@ -52,43 +54,71 @@ def create_crew(repo_name: str) -> Crew:
         3. 部署难度（低/中/高），是否需要 GPU
         4. 预估环境搭建时间
         5. 潜在风险区域
+        6. 项目核心能力提取（1-3个，这个项目最擅长干什么）
         """,
         agent=analyst,
-        expected_output="技术分析报告",
+        expected_output="技术分析报告（含核心能力提取）",
     )
 
-    # Task 3: MVP 生成（带工具，可读取真实源码）
-    mvp_task = Task(
-        description=f"""基于研究员和分析师的报告，为 {repo_name} 生成最小可运行 Demo。
+    # Task 3: 场景设计师 — 设计验证场景
+    scenario_task = Task(
+        description=f"""基于研究员和分析师对 {repo_name} 的报告，设计一个最小可验证的应用场景。
         
-        ⚠️ 重要：你必须先使用 fetch_file 和 list_repo_tree 工具阅读项目的真实代码！
-        不要凭记忆猜测 API，必须从以下文件中获取真实用法：
-        1. 用 list_repo_tree 查看 examples/ 或 quickstart/ 目录
+        你的任务是：
+        1. 从报告中提取项目的核心能力（1-3个）
+        2. 设计一个5分钟内可验证的简单应用场景
+        3. 场景必须能验证项目的核心价值，而不是简单演示API
+        
+        要求：
+        - 场景要有实际意义（模拟真实使用场景，不是"调用5个API"）
+        - 定义清晰的用户故事（作为X，我想要Y，以便Z）
+        - 定义明确的成功标准（怎么判断场景跑通了）
+        - 考虑外部依赖，尽量不需要付费API（或可用mock）
+        - 输出格式化的场景规格文档
+        
+        不要只是罗列API用法，要设计一个连贯的故事线。
+        """,
+        agent=scenario_designer,
+        expected_output="场景规格文档（含用户故事、验证流程、成功标准）",
+    )
+
+    # Task 4: MVP 生成（带工具，基于场景设计）
+    mvp_task = Task(
+        description=f"""基于研究员、分析师和场景设计师的报告，为 {repo_name} 生成最小可运行 Demo。
+        
+        ⚠️ 核心原则：严格按照场景设计师定义的场景来写代码，不要自己发明场景！
+        
+        你必须：
+        1. 先使用 fetch_file 和 list_repo_tree 工具阅读项目的真实代码
+        2. 从真实代码中获取 API 用法（不要凭记忆猜测）
+        3. 按场景设计师定义的流程编写 Demo
+        
+        具体步骤：
+        1. 用 list_repo_tree 查看 examples/ 或 quickstart/ 目录结构
         2. 用 fetch_file 读取 README 中的快速开始示例
-        3. 用 fetch_file 读取 pyproject.toml 或 setup.py 获取真实依赖
+        3. 用 fetch_file 读取核心模块的源码（如 __init__.py）
         
         生成以下文件（每个文件用 ```filename\\n...``` 包裹）：
-        1. app.py — 核心示例代码（不超过100行，必须基于真实 API）
-        2. requirements.txt — 精简依赖（从 pyproject.toml 提取核心依赖）
+        1. app.py — 按场景规格实现的代码（不超过150行）
+        2. requirements.txt — 精简依赖
         3. Dockerfile — 容器化配置
-        4. docker-compose.yml — 一键启动
+        4. docker-compose.yml — 一键启动（如需外部服务）
         5. README.md — Demo 运行说明（中文）
         
         原则：
-        - 代码必须基于你用工具读到的真实 API，禁止编造不存在的类/方法
-        - 只展示项目最核心的功能调用
+        - 代码必须基于真实 API，禁止编造
+        - 严格遵循场景规格文档定义的流程
         - API Key 通过环境变量传入
         - 包含中文注释
-        - 能 docker-compose up 一键跑通
         """,
         agent=mvp_generator,
-        expected_output="MVP Demo 代码（多文件格式）",
+        expected_output="MVP Demo 代码（多文件格式，基于场景规格）",
         tools=[fetch_file, list_repo_tree],
     )
 
-    # Task 4: 评审员综合评估
+    # Task 5: 评审员综合评估
     review_task = Task(
-        description=f"""综合研究员、分析师和 MVP 工程师的三份报告，对 {repo_name} 进行最终工程评估。
+        description=f"""综合所有报告，对 {repo_name} 进行最终工程评估。
         
         必须包含：
         1. 结论标签：[可落地]/[需观望]/[玩具级]/[纯理论陷阱]
@@ -98,15 +128,16 @@ def create_crew(repo_name: str) -> Crew:
         5. 避坑警告（至少2个，⚠️标记）
         6. 替代方案（1-3个）
         7. 适用/不适用场景
-        8. MVP Demo 可运行性评估
+        8. 场景设计评价（场景是否合理验证了核心价值）
+        9. MVP Demo 可运行性评估（是否实现了场景规格）
         """,
         agent=reviewer,
         expected_output="最终工程评估报告",
     )
 
     crew = Crew(
-        agents=[researcher, analyst, mvp_generator, reviewer],
-        tasks=[research_task, analysis_task, mvp_task, review_task],
+        agents=[researcher, analyst, scenario_designer, mvp_generator, reviewer],
+        tasks=[research_task, analysis_task, scenario_task, mvp_task, review_task],
         process=Process.sequential,
         verbose=True,
     )

@@ -129,8 +129,8 @@ class TestAgentCreation:
     def test_create_crew(self):
         from agents.crew import create_crew
         crew = create_crew("test/repo")
-        assert len(crew.agents) == 4
-        assert len(crew.tasks) == 4
+        assert len(crew.agents) == 5
+        assert len(crew.tasks) == 5
 
 
 # === Demo Validator 测试 ===

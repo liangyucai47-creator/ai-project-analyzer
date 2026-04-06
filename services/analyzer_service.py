@@ -38,7 +38,7 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
         # CrewAI 1.x: 通过 result.tasks_output 访问各 task 输出
         agent_outputs = {}
         if hasattr(result, 'tasks_output') and result.tasks_output:
-            agent_names = ["researcher", "analyst", "mvp_generator", "reviewer"]
+            agent_names = ["researcher", "analyst", "scenario_designer", "mvp_generator", "reviewer"]
             for idx, task_output in enumerate(result.tasks_output):
                 agent_name = agent_names[idx] if idx < len(agent_names) else "unknown"
                 _emit(agent_name, f"✅ {agent_name} 完成")
@@ -181,7 +181,7 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
 
 def _agent_name_from_task(idx: int) -> str:
     """根据 task 顺序推断 Agent 名称（顺序流水线固定映射）"""
-    names = ["researcher", "analyst", "mvp_generator", "reviewer"]
+    names = ["researcher", "analyst", "scenario_designer", "mvp_generator", "reviewer"]
     return names[idx] if idx < len(names) else "unknown"
 
 
@@ -251,6 +251,7 @@ def _export_report(task_id: int, repo_name: str):
     with get_db_ctx() as conn:
         lines = [f"# {repo_name} 分析报告", ""]
         names = {"researcher": "🔍 Researcher", "analyst": "📊 Analyst",
+                 "scenario_designer": "🎯 Scenario Designer",
                  "mvp_generator": "🛠️ MVP Generator", "reviewer": "📝 Reviewer"}
         for r in conn.execute("SELECT agent_name, content FROM agent_reports WHERE task_id=? ORDER BY id", (task_id,)).fetchall():
             lines.append(f"## {names.get(r[0], r[0])}")

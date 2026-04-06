@@ -63,6 +63,27 @@ def run_analysis(repo_name: str) -> int:
             saved_files = _save_demo_files(task_id, mvp_content)
             print(f"📦 保存了 {len(saved_files)} 个 MVP 文件")
 
+            # 验证 Demo 可运行性
+            from config import DEMO_DIR
+            demo_path = os.path.join(DEMO_DIR, str(task_id))
+            if os.path.exists(demo_path):
+                from services.demo_validator import validate_demo
+                validation = validate_demo(demo_path)
+                with get_db_ctx() as conn:
+                    conn.execute(
+                        """INSERT INTO demo_validations (task_id, passed, score, checks_json)
+                           VALUES (?, ?, ?, ?)""",
+                        (task_id, validation["passed"], validation["score"],
+                         json.dumps(validation["checks"], ensure_ascii=False)),
+                    )
+                if validation["passed"]:
+                    print(f"✅ Demo 验证通过 (score={validation['score']})")
+                else:
+                    print(f"⚠️ Demo 验证未通过 (score={validation['score']})")
+                    for c in validation["checks"]:
+                        icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
+                        print(f"  {icon} {c['name']}: {c['message']}")
+
         with get_db_ctx() as conn:
             conn.execute(
                 "UPDATE tasks SET status = 'done', finished_at = CURRENT_TIMESTAMP WHERE id = ?",

@@ -127,6 +127,33 @@ else:
                     if alts:
                         st.caption("🔄 替代方案: " + " | ".join(alts))
 
+            # Demo 验证结果
+            with get_db_ctx() as conn:
+                validation = conn.execute(
+                    "SELECT passed, score, checks_json FROM demo_validations WHERE task_id = ?",
+                    (task["id"],),
+                ).fetchone()
+
+            if validation:
+                vd = dict(validation)
+                st.divider()
+                val_passed = vd["passed"]
+                st.subheader("🧪 Demo 验证")
+
+                col_v1, col_v2 = st.columns(2)
+                if val_passed:
+                    col_v1.metric("验证状态", "✅ 通过")
+                else:
+                    col_v1.metric("验证状态", "❌ 未通过")
+                col_v2.metric("验证评分", f"{vd['score']*100:.0f}%")
+
+                if vd.get("checks_json"):
+                    import json
+                    checks = json.loads(vd["checks_json"])
+                    for c in checks:
+                        icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "❓")
+                        st.markdown(f"{icon} **{c['name']}**: {c['message']}")
+
             # 下载 Demo
             demo_path = os.path.join(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

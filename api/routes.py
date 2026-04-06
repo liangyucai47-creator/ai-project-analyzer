@@ -51,10 +51,16 @@ def get_report(task_id):
             "SELECT * FROM evaluations WHERE task_id = ?", (task_id,)
         ).fetchone()
 
+        validation = conn.execute(
+            "SELECT passed, score, checks_json FROM demo_validations WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+
     return jsonify({
         "task": dict(task),
         "reports": [dict(r) for r in reports],
         "evaluation": dict(evaluation) if evaluation else None,
+        "validation": dict(validation) if validation else None,
     })
 
 

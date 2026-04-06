@@ -131,3 +131,52 @@ class TestAgentCreation:
         crew = create_crew("test/repo")
         assert len(crew.agents) == 4
         assert len(crew.tasks) == 4
+
+
+# === Demo Validator 测试 ===
+
+class TestDemoValidator:
+    """Demo 验证器测试"""
+
+    def test_validate_good_demo(self, tmp_path):
+        from services.demo_validator import validate_demo
+        demo = tmp_path / "demo"
+        demo.mkdir()
+        (demo / "app.py").write_text('print("hello")\n')
+        (demo / "requirements.txt").write_text("flask>=2.0\n")
+        (demo / "Dockerfile").write_text("FROM python:3.10\nCOPY . .\nCMD [\"python\", \"app.py\"]\n")
+        (demo / "docker-compose.yml").write_text("services:\n  app:\n    build: .\n")
+        (demo / "README.md").write_text("# Demo\n")
+
+        result = validate_demo(str(demo))
+        assert result["passed"] is True
+        assert result["score"] >= 0.75
+        names = [c["name"] for c in result["checks"]]
+        assert "文件完整性" in names
+        assert "语法检查" in names
+        assert "依赖检查" in names
+        assert "Docker 配置" in names
+
+    def test_validate_missing_files(self, tmp_path):
+        from services.demo_validator import validate_demo
+        demo = tmp_path / "demo"
+        demo.mkdir()
+        (demo / "app.py").write_text('print("hi")\n')
+
+        result = validate_demo(str(demo))
+        assert result["passed"] is False
+
+    def test_validate_syntax_error(self, tmp_path):
+        from services.demo_validator import validate_demo
+        demo = tmp_path / "demo"
+        demo.mkdir()
+        (demo / "app.py").write_text('def broken(\n')  # 语法错误
+        (demo / "requirements.txt").write_text("flask\n")
+        (demo / "Dockerfile").write_text("FROM python:3.10\nCMD [\"python\", \"app.py\"]\n")
+        (demo / "docker-compose.yml").write_text("services:\n  app:\n    build: .\n")
+        (demo / "README.md").write_text("# Demo\n")
+
+        result = validate_demo(str(demo))
+        assert result["passed"] is False
+        syntax_check = next(c for c in result["checks"] if c["name"] == "语法检查")
+        assert syntax_check["status"] == "fail"

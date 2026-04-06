@@ -88,6 +88,21 @@ if verdicts:
     vdict = {dict(v)["verdict"]: dict(v)["cnt"] for v in verdicts}
     st.bar_chart(vdict)
 
+# Token 成本汇总
+with get_db_ctx() as conn:
+    ts = conn.execute("""
+        SELECT SUM(total_tokens) as total_tokens, SUM(estimated_cost) as total_cost,
+               SUM(successful_requests) as total_requests
+        FROM token_usage
+    """).fetchone()
+
+if ts and (ts["total_tokens"] or 0) > 0:
+    st.subheader("💰 Token 用量汇总")
+    c_t1, c_t2, c_t3 = st.columns(3)
+    c_t1.metric("累计 Token", f"{ts['total_tokens'] or 0:,}")
+    c_t2.metric("累计成本", f"¥{ts['total_cost'] or 0:.4f}")
+    c_t3.metric("API 请求", f"{ts['total_requests'] or 0:,}")
+
 # === 任务列表 ===
 st.header("📋 任务列表")
 with get_db_ctx() as conn:
@@ -178,6 +193,22 @@ else:
                     for c in checks:
                         icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "❓")
                         st.markdown(f"{icon} **{c['name']}**: {c['message']}")
+
+            # Token 用量
+            with get_db_ctx() as conn:
+                tu = conn.execute(
+                    "SELECT model, total_tokens, prompt_tokens, completion_tokens, successful_requests, estimated_cost FROM token_usage WHERE task_id = ?",
+                    (task["id"],),
+                ).fetchone()
+
+            if tu:
+                st.divider()
+                st.subheader("💰 Token 用量")
+                col_t1, col_t2, col_t3, col_t4 = st.columns(4)
+                col_t1.metric("模型", dict(tu)["model"])
+                col_t2.metric("总 Token", f"{dict(tu)['total_tokens']:,}")
+                col_t3.metric("请求数", dict(tu)["successful_requests"])
+                col_t4.metric("估算成本", f"¥{dict(tu)['estimated_cost']:.4f}")
 
             # 下载 Demo
             demo_path = os.path.join(

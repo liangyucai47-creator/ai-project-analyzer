@@ -57,11 +57,17 @@ def get_report(task_id):
             (task_id,),
         ).fetchone()
 
+        token_usage = conn.execute(
+            "SELECT model, total_tokens, prompt_tokens, completion_tokens, successful_requests, estimated_cost FROM token_usage WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+
     return jsonify({
         "task": dict(task),
         "reports": [dict(r) for r in reports],
         "evaluation": dict(evaluation) if evaluation else None,
         "validation": dict(validation) if validation else None,
+        "token_usage": dict(token_usage) if token_usage else None,
     })
 
 
@@ -105,12 +111,47 @@ def stats():
             "SELECT verdict, COUNT(*) as cnt FROM evaluations GROUP BY verdict"
         ).fetchall()
 
+        # Token 用量统计
+        token_stats = conn.execute("""
+            SELECT COUNT(*) as task_count,
+                   SUM(total_tokens) as total_tokens,
+                   SUM(prompt_tokens) as prompt_tokens,
+                   SUM(completion_tokens) as completion_tokens,
+                   SUM(successful_requests) as total_requests,
+                   SUM(estimated_cost) as total_cost,
+                   AVG(estimated_cost) as avg_cost
+            FROM token_usage
+        """).fetchone()
+
+        # 每日用量
+        daily = conn.execute("""
+            SELECT DATE(created_at) as date,
+                   SUM(total_tokens) as tokens,
+                   SUM(estimated_cost) as cost,
+                   COUNT(*) as tasks
+            FROM token_usage
+            GROUP BY DATE(created_at)
+            ORDER BY date DESC
+            LIMIT 7
+        """).fetchall()
+
+    ts = dict(token_stats) if token_stats else {}
+
     return jsonify({
         "total_tasks": total,
         "done_tasks": done,
         "failed_tasks": failed,
         "avg_duration_sec": round(avg_duration, 1) if avg_duration else 0,
         "verdict_distribution": {dict(v)["verdict"]: dict(v)["cnt"] for v in verdicts},
+        "token_usage": {
+            "total_tokens": ts.get("total_tokens", 0) or 0,
+            "prompt_tokens": ts.get("prompt_tokens", 0) or 0,
+            "completion_tokens": ts.get("completion_tokens", 0) or 0,
+            "total_requests": ts.get("total_requests", 0) or 0,
+            "total_cost_yuan": round(ts.get("total_cost", 0) or 0, 4),
+            "avg_cost_yuan": round(ts.get("avg_cost", 0) or 0, 4),
+        },
+        "daily_usage": [dict(d) for d in daily],
     })
 
 

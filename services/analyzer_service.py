@@ -98,6 +98,29 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                         icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
                         print(f"  {icon} {c['name']}: {c['message']}")
 
+        # 记录 token 用量和成本估算
+        if hasattr(result, 'token_usage') and result.token_usage:
+            tu = result.token_usage
+            model = os.getenv("LLM_MODEL", "moonshot-v1-8k")
+            cost = _estimate_cost(
+                getattr(tu, 'prompt_tokens', 0),
+                getattr(tu, 'completion_tokens', 0),
+                model
+            )
+            with get_db_ctx() as conn:
+                conn.execute(
+                    """INSERT INTO token_usage (task_id, model, total_tokens, prompt_tokens,
+                       completion_tokens, successful_requests, estimated_cost)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (task_id, model,
+                     getattr(tu, 'total_tokens', 0),
+                     getattr(tu, 'prompt_tokens', 0),
+                     getattr(tu, 'completion_tokens', 0),
+                     getattr(tu, 'successful_requests', 0),
+                     cost),
+                )
+            print(f"💰 Token: {getattr(tu, 'total_tokens', 0)} | 估算成本: ¥{cost:.4f}")
+
         with get_db_ctx() as conn:
             conn.execute(
                 "UPDATE tasks SET status = 'done', finished_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -207,3 +230,26 @@ def _save_demo_files(task_id: int, content: str) -> list:
             saved.append(filename)
 
     return saved
+
+
+# === 成本估算 ===
+
+# 价格表：每 1K tokens（人民币）
+_PRICING = {
+    "moonshot-v1-8k":  {"prompt": 0.012, "completion": 0.012},
+    "moonshot-v1-32k": {"prompt": 0.024, "completion": 0.024},
+    "moonshot-v1-128k": {"prompt": 0.060, "completion": 0.060},
+    "deepseek-chat":    {"prompt": 0.001, "completion": 0.002},
+    "deepseek-coder":   {"prompt": 0.001, "completion": 0.002},
+    "gpt-4":            {"prompt": 0.210, "completion": 0.420},
+    "gpt-4o":           {"prompt": 0.030, "completion": 0.060},
+    "gpt-3.5-turbo":    {"prompt": 0.002, "completion": 0.002},
+}
+
+
+def _estimate_cost(prompt_tokens: int, completion_tokens: int, model: str) -> float:
+    """根据模型和 token 数估算成本（人民币）"""
+    prices = _PRICING.get(model, _PRICING["moonshot-v1-8k"])
+    cost = (prompt_tokens / 1000) * prices["prompt"] + \
+           (completion_tokens / 1000) * prices["completion"]
+    return round(cost, 4)

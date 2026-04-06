@@ -108,15 +108,21 @@ def create_crew(repo_name: str) -> Crew:
         原则：
         - 代码必须基于真实 API，禁止编造
         - 严格遵循场景规格文档定义的流程
-        - API Key 通过环境变量传入
         - 包含中文注释
-        - 必须包含 Token 统计功能：在 Demo 开始和结束时统计 LLM API 调用的 token 消耗
-          （如果项目有 LLM API 调用）。实现方式：
-          a. 用环境变量获取 LLM_API_KEY（项目分析的 Key，非 OPENAI_API_KEY）
-             和 LLM_API_BASE（如 https://api.moonshot.cn/v1）
-          b. 在 Demo 中用 openai 库调用 LLM 时，优先使用 LLM_API_KEY + LLM_API_BASE
-          c. 统计 prompt_tokens 和 completion_tokens，在 Demo 结束时打印汇总
-          d. 如果项目本身不需要 LLM（纯本地计算），则在 README 中说明无需 LLM
+        - 必须包含 Token 统计功能：统计 LLM API 调用的 token 消耗，结束时打印汇总
+        - LLM 调用方式：
+          a. 使用 openai 库的 OpenAI 客户端（所有主流 LLM 都兼容 OpenAI API 格式）
+          b. API Key: os.getenv("LLM_API_KEY") 或 os.getenv("OPENAI_API_KEY")
+          c. API Base: os.getenv("LLM_API_BASE")（如 https://api.moonshot.cn/v1）
+          d. 模型名: os.getenv("DEMO_LLM_MODEL")（运行时自动注入正确模型名）
+             或根据 LLM_API_BASE 自行判断：
+             - moonshot.cn → "kimi-k2.5"
+             - deepseek.com → "deepseek-chat"
+             - openai.com → "gpt-4o-mini"
+             - bigmodel.cn → "glm-4-flash"
+          e. 如果项目本身内置了 LLM 调用（如 mem0），它也会自动使用注入的变量
+          f. ⚠️ Moonshot API 的 temperature 必须为 1（不支持其他值）
+        - 如果场景不需要 LLM（纯本地计算），则在 README 中说明无需 LLM
         """,
         agent=mvp_generator,
         expected_output="MVP Demo 代码（多文件格式，基于场景规格）",

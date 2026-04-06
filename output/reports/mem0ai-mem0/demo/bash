@@ -1,8 +1,2 @@
-# 1. 安装依赖
-pip install -r requirements.txt
-
-# 2. 设置环境变量
-export LLM_API_KEY="your-api-key"
-
-# 3. 运行
-python app.py
+docker build -t mem0-demo .
+docker run -e LLM_API_KEY="your-api-key" mem0-demo

@@ -170,9 +170,9 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
                     return False, f"依赖安装失败: 包 {pkg.group(1) if pkg else 'unknown'} 不存在", ""
                 return False, f"依赖安装失败: {err.split(chr(10))[-1][:200]}", ""
 
-        # 准备环境变量 — 优先使用项目 .env 中的真实值，缺失的用 mock
+        # 准备环境变量 — Demo 用专属 Key，与 Agent 隔离
         env = os.environ.copy()
-        # 尝试从项目 .env 加载真实 API Key
+        # 从项目 .env 加载配置
         project_env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
         real_env = {}
         if os.path.exists(project_env_path):
@@ -183,20 +183,65 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
                         key, _, value = line.partition("=")
                         real_env[key.strip()] = value.strip().strip("\"'")
 
-        # 常见 API Key：真实值优先，否则 mock
-        env_keys = [
-            "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY",
-            "KIMI_API_KEY", "MOONSHOT_API_KEY", "DEEPSEEK_API_KEY",
-            "MOONSHOT_API_BASE", "LLM_API_KEY", "LLM_API_BASE",
-            "GITHUB_TOKEN", "DATABASE_URL", "REDIS_URL",
-        ]
-        for key in env_keys:
-            if key in real_env and real_env[key]:
-                env[key] = real_env[key]
-            elif key not in env:
-                env[key] = "sk-fake-for-validation"
-        # CHROMA_DB_PATH 用临时目录
+        # Demo 专属 LLM 配置
+        demo_api_key = real_env.get("DEMO_API_KEY", "")
+        demo_api_base = real_env.get("DEMO_API_BASE", "")
+
+        # 根据 DEMO_API_BASE 识别 LLM 厂商，自动注入对应的变量
+        # 这样 Demo 代码里不管用 OPENAI_API_KEY 还是 LLM_API_KEY 都能用
+        _LLM_PROVIDERS = {
+            "moonshot.cn": {
+                "model": "kimi-k2.5",
+                "openai_key": demo_api_key,       # → OPENAI_API_KEY
+                "openai_base": demo_api_base,      # → OPENAI_API_BASE
+            },
+            "deepseek.com": {
+                "model": "deepseek-chat",
+                "openai_key": demo_api_key,
+                "openai_base": demo_api_base,
+            },
+            "openai.com": {
+                "model": "gpt-4o-mini",
+                "openai_key": demo_api_key,
+                "openai_base": demo_api_base,
+            },
+            "bigmodel.cn": {
+                "model": "glm-4-flash",
+                "openai_key": demo_api_key,
+                "openai_base": demo_api_base,
+            },
+        }
+        provider_key = "moonshot.cn"  # 默认
+        for domain, cfg in _LLM_PROVIDERS.items():
+            if domain in demo_api_base:
+                provider_key = domain
+                break
+        provider = _LLM_PROVIDERS[provider_key]
+
+        # 注入所有常见变量名（确保 Demo 无论用哪个名字都能工作）
+        if demo_api_key:
+            env["OPENAI_API_KEY"] = provider["openai_key"]
+            env["OPENAI_API_BASE"] = provider["openai_base"]
+            env["LLM_API_KEY"] = provider["openai_key"]
+            env["LLM_API_BASE"] = provider["openai_base"]
+            env["DEMO_LLM_MODEL"] = provider["model"]
+            env["MOONSHOT_API_KEY"] = demo_api_key
+            env["MOONSHOT_API_BASE"] = demo_api_base
+            # mem0 专用：覆盖其默认 OpenAI 配置
+            env["MEM0_LLM_PROVIDER"] = "openai"
+            env["MEM0_LLM_MODEL"] = provider["model"]
+            env["MEM0_OPENAI_API_KEY"] = demo_api_key
+            env["MEM0_OPENAI_API_BASE"] = provider["openai_base"]
+        else:
+            # 无 Demo Key，用 mock
+            env["OPENAI_API_KEY"] = "sk-fake-for-validation"
+            env["LLM_API_KEY"] = "sk-fake-for-validation"
+
+        # 其他常见变量
+        if "GITHUB_TOKEN" in real_env and real_env["GITHUB_TOKEN"]:
+            env["GITHUB_TOKEN"] = real_env["GITHUB_TOKEN"]
         env["CHROMA_DB_PATH"] = os.path.join(tmp_dir, "chroma_test")
+
         # 检测到的自定义变量也用真实值
         for var in env_vars:
             if var not in env and var in real_env:

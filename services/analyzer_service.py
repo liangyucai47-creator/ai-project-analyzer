@@ -415,6 +415,12 @@ def _auto_fix_demo(demo_dir: str, original_content: str, repo_name: str,
 4. 基于真实 API，禁止编造
 5. 输出格式: ```python\\n...``` 和 ```requirements.txt\\n...```
 
+## 常见修复规则:
+- Moonshot API: temperature 必须为 1（不支持其他值）
+- Moonshot API: 不支持 embedding 模型调用（如 text-embedding-3-small）
+- 端口冲突（Address already in use）: 不是代码错误，检查是否是 Web 服务
+- sys.meta_path is None: Python shutdown 时的无害错误，不是代码问题
+
 只输出代码，不解释。
 """
 

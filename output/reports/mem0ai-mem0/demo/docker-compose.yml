@@ -3,16 +3,21 @@ version: '3.8'
 services:
   mem0-demo:
     build: .
-    container_name: mem0-demo
+    container_name: mem0-sentiment-demo
     environment:
-      # LLM API 配置（支持 OpenAI 或兼容 API，如 Moonshot）
-      - LLM_API_KEY=${LLM_API_KEY:-${OPENAI_API_KEY}}
-      - LLM_API_BASE=${LLM_API_BASE:-}  # 如 https://api.moonshot.cn/v1
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}  # 兼容原有变量名
+      # LLM API 配置（必填）
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - LLM_API_BASE=${LLM_API_BASE:-}
+      - DEMO_LLM_MODEL=${DEMO_LLM_MODEL:-}
+      
+      # Mem0 配置
+      - MEM0_TELEMETRY=false
     volumes:
-      # 持久化 mem0 本地数据（SQLite 和向量存储）
+      # 持久化 mem0 数据
       - mem0-data:/root/.mem0
-    command: python app.py
+    stdin_open: true
+    tty: true
 
 volumes:
   mem0-data:

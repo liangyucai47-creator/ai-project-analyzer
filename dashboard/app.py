@@ -1,0 +1,151 @@
+"""Streamlit 管理面板"""
+import sys
+import os
+import streamlit as st
+import pandas as pd
+import zipfile
+import tempfile
+
+# 将项目根目录加入路径
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+
+from models.database import init_db, get_db_ctx
+from config import FLASK_PORT
+
+API_BASE = f"http://localhost:{FLASK_PORT}/api"
+
+st.set_page_config(page_title="AI 项目分析团队", page_icon="🔍", layout="wide")
+
+# 初始化数据库
+init_db()
+
+st.title("🔍 AI 项目分析团队")
+st.caption("基于 CrewAI 的多 Agent 协作系统 — 4 Agent 流水线自动分析 GitHub 项目")
+
+# === 分析入口 ===
+st.header("🎯 分析新项目")
+col1, col2 = st.columns([3, 1])
+with col1:
+    repo_name = st.text_input("GitHub 仓库", placeholder="例如: langchain-ai/langchain")
+with col2:
+    st.markdown("<br>", unsafe_allow_html=True)
+    analyze_btn = st.button("开始分析", type="primary", use_container_width=True)
+
+if analyze_btn and repo_name:
+    with st.spinner(f"正在分析 {repo_name}，预计 60-90 秒..."):
+        try:
+            from services.analyzer_service import run_analysis
+            task_id = run_analysis(repo_name)
+            st.success(f"✅ 分析完成！任务 #{task_id}")
+            st.rerun()
+        except Exception as e:
+            st.error(f"分析失败: {e}")
+elif analyze_btn and not repo_name:
+    st.warning("请输入仓库名称")
+
+# === 统计面板 ===
+st.header("📊 统计概览")
+with get_db_ctx() as conn:
+    total = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    done = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='done'").fetchone()[0]
+    failed = conn.execute("SELECT COUNT(*) FROM tasks WHERE status='failed'").fetchone()[0]
+    verdicts = conn.execute("SELECT verdict, COUNT(*) as cnt FROM evaluations GROUP BY verdict").fetchall()
+
+c1, c2, c3 = st.columns(3)
+c1.metric("总任务数", total)
+c2.metric("已完成", done)
+c3.metric("失败", failed)
+
+if verdicts:
+    vdict = {dict(v)["verdict"]: dict(v)["cnt"] for v in verdicts}
+    st.bar_chart(vdict)
+
+# === 任务列表 ===
+st.header("📋 任务列表")
+with get_db_ctx() as conn:
+    tasks = [dict(r) for r in conn.execute(
+        "SELECT id, repo_name, status, created_at, finished_at FROM tasks ORDER BY id DESC"
+    ).fetchall()]
+
+if not tasks:
+    st.info("暂无分析任务，输入仓库名称开始分析")
+else:
+    for task in tasks:
+        status_emoji = {
+            "pending": "⏳", "running": "🔄", "done": "✅", "failed": "❌"
+        }.get(task["status"], "❓")
+
+        with st.expander(f"{status_emoji} #{task['id']} {task['repo_name']} — {task['status']}"):
+            with get_db_ctx() as conn:
+                reports = [dict(r) for r in conn.execute(
+                    "SELECT agent_name, content, duration_sec FROM agent_reports WHERE task_id = ? ORDER BY id",
+                    (task["id"],),
+                ).fetchall()]
+
+                evaluation = conn.execute(
+                    "SELECT * FROM evaluations WHERE task_id = ?", (task["id"],)
+                ).fetchone()
+
+            if reports:
+                agent_labels = {
+                    "researcher": "🔍 研究员",
+                    "analyst": "📊 分析师",
+                    "mvp_generator": "🛠️ MVP 工程师",
+                    "reviewer": "📝 评审专家",
+                }
+                tabs = st.tabs([agent_labels.get(r["agent_name"], r["agent_name"]) for r in reports])
+                for tab, r in zip(tabs, reports):
+                    with tab:
+                        st.markdown(r["content"])
+                        if r.get("duration_sec"):
+                            st.caption(f"耗时: {r['duration_sec']:.1f}s")
+
+            if evaluation:
+                ev = dict(evaluation)
+                st.divider()
+                st.subheader("📋 最终评估")
+
+                col_a, col_b = st.columns(2)
+                col_a.metric("结论", ev.get("verdict", "N/A"))
+                col_b.metric("评分", f"{ev.get('score', 'N/A')}/10")
+
+                if ev.get("summary"):
+                    st.info(f"💡 {ev['summary']}")
+
+                if ev.get("pitfalls"):
+                    import json
+                    pitfalls = json.loads(ev["pitfalls"]) if isinstance(ev["pitfalls"], str) else ev["pitfalls"]
+                    if pitfalls:
+                        st.warning("⚠️ 避坑警告:\n" + "\n".join(f"- {p}" for p in pitfalls))
+
+                if ev.get("alternatives"):
+                    import json
+                    alts = json.loads(ev["alternatives"]) if isinstance(ev["alternatives"], str) else ev["alternatives"]
+                    if alts:
+                        st.caption("🔄 替代方案: " + " | ".join(alts))
+
+            # 下载 Demo
+            demo_path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "storage", "demos", str(task["id"])
+            )
+            if os.path.exists(demo_path):
+                # 打包为 ZIP
+                zip_buf = tempfile.SpooledTemporaryFile()
+                with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for root, dirs, files in os.walk(demo_path):
+                        for file in files:
+                            file_path = os.path.join(root, file)
+                            arcname = os.path.relpath(file_path, demo_path)
+                            zf.write(file_path, arcname)
+                zip_buf.seek(0)
+
+                st.download_button(
+                    "📥 下载 MVP Demo (ZIP)",
+                    data=zip_buf,
+                    file_name=f"demo-{task['id']}.zip",
+                    mime="application/zip",
+                )

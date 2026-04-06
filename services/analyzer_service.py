@@ -1,0 +1,174 @@
+"""分析任务服务 — 编排 CrewAI 分析流程并持久化结果"""
+import time
+import json
+import os
+import re
+from models.database import get_db_ctx
+from agents.crew import create_crew
+from config import DEMO_DIR
+
+
+def run_analysis(repo_name: str) -> int:
+    """执行完整的多 Agent 分析流程，返回 task_id"""
+
+    with get_db_ctx() as conn:
+        cursor = conn.execute("INSERT INTO tasks (repo_name) VALUES (?)", (repo_name,))
+        task_id = cursor.lastrowid
+
+    start_time = time.time()
+
+    try:
+        crew = create_crew(repo_name)
+        result = crew.kickoff(inputs={"repo_name": repo_name})
+        final_output = str(result)
+        elapsed = time.time() - start_time
+
+        # CrewAI 1.x: 通过 result.tasks_output 访问各 task 输出
+        agent_outputs = {}
+        if hasattr(result, 'tasks_output') and result.tasks_output:
+            for idx, task_output in enumerate(result.tasks_output):
+                agent_name = _agent_name_from_task(idx)
+                content = str(task_output.raw) if hasattr(task_output, 'raw') else str(task_output)
+                content = content.strip()
+
+                if content:
+                    with get_db_ctx() as conn:
+                        conn.execute(
+                            """INSERT INTO agent_reports (task_id, agent_name, content, duration_sec)
+                               VALUES (?, ?, ?, ?)""",
+                            (task_id, agent_name, content, elapsed / max(len(result.tasks_output), 1)),
+                        )
+                    agent_outputs[agent_name] = content
+
+        # 解析评审结果
+        review_content = agent_outputs.get("reviewer", final_output)
+        evaluation = _parse_evaluation(review_content)
+
+        with get_db_ctx() as conn:
+            conn.execute(
+                """INSERT INTO evaluations (task_id, verdict, score, summary, cost_estimate, pitfalls, alternatives)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (task_id,
+                 evaluation.get("verdict", "[需观望]"),
+                 evaluation.get("score"),
+                 evaluation.get("one_liner"),
+                 json.dumps(evaluation.get("cost_estimate", {}), ensure_ascii=False),
+                 json.dumps(evaluation.get("pitfalls", []), ensure_ascii=False),
+                 json.dumps(evaluation.get("alternatives", []), ensure_ascii=False)),
+            )
+
+        # 解析并保存 MVP Demo 文件
+        mvp_content = agent_outputs.get("mvp_generator", "")
+        if mvp_content:
+            saved_files = _save_demo_files(task_id, mvp_content)
+            print(f"📦 保存了 {len(saved_files)} 个 MVP 文件")
+
+        with get_db_ctx() as conn:
+            conn.execute(
+                "UPDATE tasks SET status = 'done', finished_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (task_id,),
+            )
+
+        print(f"✅ 任务 #{task_id} 完成，耗时 {elapsed:.1f}s")
+        return task_id
+
+    except Exception as e:
+        with get_db_ctx() as conn:
+            conn.execute(
+                "UPDATE tasks SET status = 'failed', error_msg = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (str(e)[:500], task_id),
+            )
+        raise
+
+
+def _agent_name_from_task(idx: int) -> str:
+    """根据 task 顺序推断 Agent 名称（顺序流水线固定映射）"""
+    names = ["researcher", "analyst", "mvp_generator", "reviewer"]
+    return names[idx] if idx < len(names) else "unknown"
+
+
+def _parse_evaluation(content: str) -> dict:
+    """从评审输出中提取关键信息"""
+    verdict = "[需观望]"
+    for v in ["[可落地]", "[需观望]", "[玩具级]", "[纯理论陷阱]"]:
+        if v in content:
+            verdict = v
+            break
+
+    # 提取评分
+    score = None
+    score_match = re.search(r'评分[：:]\s*(\d+)', content)
+    if not score_match:
+        score_match = re.search(r'[：:]\s*(\d{1,2})\s*分', content)
+    if not score_match:
+        score_match = re.search(r'(\d{1,2})[/／]10', content)
+    if score_match:
+        score = int(score_match.group(1))
+
+    # 提取一句话总结
+    summary = ""
+    for pat in [
+        r'一句话总结\s*\n\s*(.+)',
+        r'一句话总结[：:]\s*(.+?)(?:\n|$)',
+        r'总结[：:]\s*(.{5,40}?)(?:\n|$)',
+    ]:
+        m = re.search(pat, content)
+        if m:
+            summary = m.group(1).strip()
+            break
+
+    # 提取成本
+    cost = {}
+    gpu_match = re.search(r'GPU需求[：:]\s*(.+?)(?:\n|$)', content)
+    if gpu_match:
+        cost["gpu"] = gpu_match.group(1).strip()
+
+    # 提取避坑
+    pitfalls = re.findall(r'⚠️\s*(.+?)(?:\n|$)', content)
+
+    # 提取替代方案
+    alternatives = []
+    alt_section = re.search(r'替代方案[：:]?\s*\n(.+?)(?:\n#{2,}\s|\n\s*适用|$)', content, re.DOTALL)
+    if alt_section:
+        alternatives = [line.strip().lstrip('0123456789. ') for line in alt_section.group(1).strip().split('\n') if line.strip()]
+
+    return {
+        "verdict": verdict,
+        "score": score,
+        "one_liner": summary,
+        "cost_estimate": cost,
+        "pitfalls": pitfalls,
+        "alternatives": alternatives,
+    }
+
+
+def _save_demo_files(task_id: int, content: str) -> list:
+    """从 MVP 输出中提取文件并保存"""
+    demo_dir = os.path.join(DEMO_DIR, str(task_id))
+    os.makedirs(demo_dir, exist_ok=True)
+
+    pattern = r'```(\S+)\s*\n(.*?)```'
+    matches = re.findall(pattern, content, re.DOTALL)
+    saved = []
+
+    if not matches:
+        return saved
+
+    with get_db_ctx() as conn:
+        for filename, file_content in matches:
+            filename = filename.strip().rstrip(":")
+            if not filename or filename.startswith("{") or len(filename) > 100:
+                continue
+
+            file_path = os.path.join(demo_dir, filename)
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.write(file_content.strip() + "\n")
+
+            file_type = filename.split(".")[-1] if "." in filename else "unknown"
+            conn.execute(
+                "INSERT INTO mvp_files (task_id, file_path, file_type) VALUES (?, ?, ?)",
+                (task_id, file_path, file_type),
+            )
+            saved.append(filename)
+
+    return saved

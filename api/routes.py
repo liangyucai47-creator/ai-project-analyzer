@@ -1,0 +1,107 @@
+from flask import Blueprint, request, jsonify
+from models.database import get_db_ctx
+
+api_bp = Blueprint("api", __name__)
+
+
+@api_bp.route("/analyze", methods=["POST"])
+def analyze():
+    """触发分析任务"""
+    data = request.get_json()
+    repo_name = data.get("repo_name", "").strip()
+
+    if not repo_name:
+        return jsonify({"error": "repo_name is required"}), 400
+
+    try:
+        from services.analyzer_service import run_analysis
+        task_id = run_analysis(repo_name)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+    return jsonify({"task_id": task_id, "status": "done", "repo_name": repo_name}), 201
+
+
+@api_bp.route("/tasks", methods=["GET"])
+def list_tasks():
+    """获取任务列表"""
+    with get_db_ctx() as conn:
+        rows = conn.execute(
+            "SELECT id, repo_name, status, created_at, finished_at FROM tasks ORDER BY id DESC"
+        ).fetchall()
+
+    tasks = [dict(row) for row in rows]
+    return jsonify({"tasks": tasks})
+
+
+@api_bp.route("/report/<int:task_id>", methods=["GET"])
+def get_report(task_id):
+    """获取分析报告"""
+    with get_db_ctx() as conn:
+        task = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if not task:
+            return jsonify({"error": "Task not found"}), 404
+
+        reports = conn.execute(
+            "SELECT agent_name, content, token_usage, duration_sec, created_at FROM agent_reports WHERE task_id = ?",
+            (task_id,),
+        ).fetchall()
+
+        evaluation = conn.execute(
+            "SELECT * FROM evaluations WHERE task_id = ?", (task_id,)
+        ).fetchone()
+
+    return jsonify({
+        "task": dict(task),
+        "reports": [dict(r) for r in reports],
+        "evaluation": dict(evaluation) if evaluation else None,
+    })
+
+
+@api_bp.route("/demo/<int:task_id>/download", methods=["GET"])
+def download_demo(task_id):
+    """下载 MVP Demo"""
+    import zipfile
+    import os
+    from flask import send_file
+    from config import DEMO_DIR
+
+    demo_path = os.path.join(DEMO_DIR, str(task_id))
+    zip_path = os.path.join(DEMO_DIR, f"demo-{task_id}.zip")
+
+    if not os.path.exists(demo_path):
+        return jsonify({"error": "Demo not found"}), 404
+
+    # 打包为 ZIP
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for root, dirs, files in os.walk(demo_path):
+            for file in files:
+                file_path = os.path.join(root, file)
+                arcname = os.path.relpath(file_path, demo_path)
+                zf.write(file_path, arcname)
+
+    return send_file(zip_path, as_attachment=True, download_name=f"demo-{task_id}.zip")
+
+
+@api_bp.route("/stats", methods=["GET"])
+def stats():
+    """统计数据"""
+    with get_db_ctx() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+        done = conn.execute("SELECT COUNT(*) FROM tasks WHERE status = 'done'").fetchone()[0]
+        failed = conn.execute("SELECT COUNT(*) FROM tasks WHERE status = 'failed'").fetchone()[0]
+        avg_duration = conn.execute(
+            "SELECT AVG(finished_at - created_at) FROM tasks WHERE status = 'done' AND finished_at IS NOT NULL"
+        ).fetchone()[0] or 0
+
+        verdicts = conn.execute(
+            "SELECT verdict, COUNT(*) as cnt FROM evaluations GROUP BY verdict"
+        ).fetchall()
+
+    return jsonify({
+        "total_tasks": total,
+        "done_tasks": done,
+        "failed_tasks": failed,
+        "avg_duration_sec": round(avg_duration, 1) if avg_duration else 0,
+        "verdict_distribution": {dict(v)["verdict"]: dict(v)["cnt"] for v in verdicts},
+    })

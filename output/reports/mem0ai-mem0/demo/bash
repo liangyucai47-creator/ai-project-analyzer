@@ -1,2 +1,0 @@
-docker build -t mem0-demo .
-docker run -e LLM_API_KEY="your-api-key" mem0-demo

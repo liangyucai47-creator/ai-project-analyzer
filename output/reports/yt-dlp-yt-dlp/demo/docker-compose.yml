@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  yt-dlp-demo:
+    build: .
+    container_name: yt-dlp-demo
+    environment:
+      # YouTube 视频链接（默认使用一个短视频进行测试）
+      # 用户可以自定义此环境变量来下载其他视频
+      - VIDEO_URL=https://www.youtube.com/watch?v=dQw4w9WgXcQ
+      
+      # 输出目录
+      - OUTPUT_DIR=/app/downloads
+    volumes:
+      # 将下载的视频挂载到主机当前目录的 downloads 文件夹
+      - ./downloads:/app/downloads
+    # 如果需要保持容器运行（调试用途），可取消下行注释
+    # command: tail -f /dev/null

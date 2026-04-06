@@ -1,0 +1,5 @@
+# yt-dlp 核心依赖
+yt-dlp>=2026.1.0
+
+# 可选但推荐的依赖
+# ffmpeg 需要单独安装（通过 Dockerfile）

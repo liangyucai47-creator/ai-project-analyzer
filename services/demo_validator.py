@@ -243,11 +243,16 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
         env["CHROMA_DB_PATH"] = os.path.join(tmp_dir, "chroma_test")
 
         # 检测到的自定义变量也用真实值
+        # URL 类变量用真实值（mock 会导致 URL 解析失败）
+        _URL_VARS = {"VIDEO_URL", "AUDIO_URL", "IMAGE_URL", "API_URL", "BASE_URL", "SITE_URL"}
         for var in env_vars:
             if var not in env and var in real_env:
                 env[var] = real_env[var]
-            elif var not in env:
+            elif var not in env and var not in _URL_VARS:
                 env[var] = "test_value_for_validation"
+            elif var not in env:
+                # URL 变量给一个示例值
+                env[var] = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
         # 运行 app.py（超时控制）
         # 先检查是否是 Web 服务（Flask/FastAPI），用超时处理

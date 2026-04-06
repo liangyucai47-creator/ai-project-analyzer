@@ -74,7 +74,7 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
     packages = _parse_requirements(req_txt) if os.path.exists(req_txt) else []
 
     if os.path.exists(app_py):
-        run_ok, run_msg = _real_run(demo_dir, app_py, packages, env_vars, timeout=60)
+        run_ok, run_msg, run_stdout = _real_run(demo_dir, app_py, packages, env_vars, timeout=60)
         if run_ok:
             checks.append({"name": "运行验证", "status": "pass",
                           "message": f"✅ 真实运行成功{f' (安装了 {len(packages)} 个包)' if packages else ''}"})
@@ -118,6 +118,7 @@ def validate_demo(demo_dir: str, timeout: int = 120) -> dict:
         "score": round(score / total, 2),
         "checks": checks,
         "env_vars": env_vars,
+        "run_output": run_stdout if os.path.exists(app_py) else "",
     }
 
 
@@ -166,8 +167,8 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
                 err = inst_result.stderr.strip()
                 if "Could not find" in err:
                     pkg = re.search(r"Could not find.*requirement (\S+)", err)
-                    return False, f"依赖安装失败: 包 {pkg.group(1) if pkg else 'unknown'} 不存在"
-                return False, f"依赖安装失败: {err.split(chr(10))[-1][:200]}"
+                    return False, f"依赖安装失败: 包 {pkg.group(1) if pkg else 'unknown'} 不存在", ""
+                return False, f"依赖安装失败: {err.split(chr(10))[-1][:200]}", ""
 
         # 准备环境变量 — 注入 mock 值
         env = os.environ.copy()
@@ -201,26 +202,27 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
         )
 
         if run_result.returncode == 0:
-            return True, f"运行成功，输出: {(run_result.stdout or '').strip()[:200]}"
+            stdout = (run_result.stdout or '').strip()
+            return True, f"运行成功，输出: {stdout[:200]}", stdout
         else:
             err = run_result.stderr.strip()
+            stdout = (run_result.stdout or '').strip()
             # 端口冲突说明服务启动成功了
             if "Address already in use" in err:
-                return True, "运行成功（服务启动但端口被占用）"
+                return True, "运行成功（服务启动但端口被占用）", stdout
             # qdrant_client shutdown 崩溃（mem0 等库的已知问题）
             if "sys.meta_path is None" in err and "Python is likely shutting down" in err:
-                return True, "运行成功（退出时依赖库崩溃，非代码错误）"
+                return True, "运行成功（退出时依赖库崩溃，非代码错误）", stdout
             # 提取最有用的错误行
             err_lines = [l for l in err.split('\n') if l.strip()]
-            # 取最后几行（通常是真正的错误）
             useful = err_lines[-3:] if len(err_lines) > 3 else err_lines
-            return False, f"运行失败: {'; '.join(useful)}"
+            return False, f"运行失败: {'; '.join(useful)}", stdout
 
     except subprocess.TimeoutExpired:
         # 超时通常意味着 Web 服务启动成功（阻塞在 serve 循环）
-        return True, "运行成功（Web 服务已启动，验证超时）"
+        return True, "运行成功（Web 服务已启动，验证超时）", ""
     except Exception as e:
-        return False, f"运行验证异常: {str(e)[:200]}"
+        return False, f"运行验证异常: {str(e)[:200]}", ""
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 

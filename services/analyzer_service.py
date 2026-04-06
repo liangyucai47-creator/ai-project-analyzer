@@ -96,6 +96,14 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                     print(f"✅ Demo 验证通过 (score={validation['score']})")
                 else:
                     print(f"⚠️ Demo 验证未通过 (score={validation['score']})")
+
+                # 保存运行输出到 demo 目录
+                run_output = validation.get("run_output", "")
+                if run_output:
+                    output_path = os.path.join(demo_dir, "run_output.txt")
+                    with open(output_path, "w") as f:
+                        f.write(run_output)
+                    print(f"📋 运行输出已保存到 run_output.txt")
                     for c in validation["checks"]:
                         icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
                         print(f"  {icon} {c['name']}: {c['message']}")
@@ -274,6 +282,19 @@ def _export_report(task_id: int, repo_name: str):
             for c in json.loads(v[2]):
                 icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
                 lines.append(f"  {icon} {c['name']}: {c['message']}")
+            lines.append("")
+
+        # 运行输出
+        run_output_path = os.path.join(output_dir, "demo", "run_output.txt")
+        if os.path.exists(run_output_path):
+            with open(run_output_path) as f:
+                run_output = f.read()
+            lines.append("## 📋 运行输出")
+            lines.append("```")
+            lines.append(run_output[:3000])
+            if len(run_output) > 3000:
+                lines.append(f"... (截断，共 {len(run_output)} 字符)")
+            lines.append("```")
             lines.append("")
 
         tu = conn.execute("SELECT total_tokens, prompt_tokens, completion_tokens, estimated_cost FROM token_usage WHERE task_id=?", (task_id,)).fetchone()

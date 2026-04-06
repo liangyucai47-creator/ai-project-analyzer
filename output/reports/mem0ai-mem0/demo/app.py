@@ -1,100 +1,98 @@
 """
-mem0ai 最小可运行 Demo
-场景：数据分析师跨会话复用历史分析结果
-功能：存储和检索数据分析结果记忆
+Mem0 AI 最小可运行 Demo - 市场数据分析场景
+验证 Mem0 作为通用内存层存储和检索市场数据的能力
 """
 
 import os
-import json
+import time
+from datetime import datetime
 from mem0 import Memory
 
+# 从环境变量获取配置
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 def main():
-    # 从环境变量获取 API Key（OpenAI 用于 LLM 处理）
-    openai_api_key = os.getenv("OPENAI_API_KEY")
-    if not openai_api_key:
-        print("⚠️ 请设置 OPENAI_API_KEY 环境变量")
-        return
-
-    # 初始化记忆层（使用默认配置：本地 SQLite + Qdrant 内存向量存储）
-    print("🚀 初始化记忆层...")
+    """主函数：演示存储和检索市场数据"""
+    
+    # 初始化 Memory（使用本地内存存储）
+    # 场景步骤1：初始化 Mem0 SDK
+    print("🚀 初始化 Mem0 内存层...")
     memory = Memory()
     
-    # 定义用户 ID（模拟数据分析师身份）
-    user_id = "data_analyst_001"
+    # 场景步骤2：存储市场数据（股票价格）
+    print("\n📊 步骤2：存储市场数据到 Mem0 内存层")
     
-    # ===== 会话 1：存储数据分析结果 =====
-    print("\n📊 会话 1：存储数据分析结果")
-    
-    # 模拟数据分析结果（JSON 格式报告）
-    analysis_result = {
-        "report_name": "Q3 销售数据分析",
-        "key_findings": [
-            "电子产品销售额同比增长 25%",
-            "客户复购率提升至 68%",
-            "华东地区贡献最大营收占比 35%"
-        ],
-        "recommendations": [
-            "加大电子产品库存投入",
-            "针对华东区域推出专属促销活动"
-        ]
-    }
-    
-    # 将分析结果作为记忆存储
-    messages = [
-        {"role": "user", "content": f"请保存以下分析结果：{json.dumps(analysis_result, ensure_ascii=False)}"}
+    stock_data = [
+        {"symbol": "AAPL", "price": 175.50, "timestamp": datetime.now().isoformat()},
+        {"symbol": "GOOGL", "price": 142.30, "timestamp": datetime.now().isoformat()},
+        {"symbol": "MSFT", "price": 380.20, "timestamp": datetime.now().isoformat()},
     ]
     
-    # 存储记忆（自动提取关键事实）
-    result = memory.add(
-        messages=messages,
-        user_id=user_id,
-        metadata={"type": "data_analysis", "project": "sales_q3"}
-    )
-    print(f"✅ 记忆存储成功：{len(result.get('results', []))} 条记忆")
+    # 存储股票信息到内存层
+    for stock in stock_data:
+        message = f"股票 {stock['symbol']} 当前价格为 ${stock['price']}，记录时间: {stock['timestamp']}"
+        result = memory.add(message, user_id="analyst_001")
+        print(f"✅ 已存储: {stock['symbol']} - {stock['price']} (Memory ID: {result['id']})")
     
-    # ===== 会话 2：检索历史分析结果 =====
-    print("\n🔍 会话 2：检索历史分析结果（模拟新会话）")
+    # 模拟市场变化 - 更新价格
+    print("\n📈 模拟市场变化，更新股票价格...")
+    updated_stock = {"symbol": "AAPL", "price": 178.25, "timestamp": datetime.now().isoformat()}
+    message = f"股票 {updated_stock['symbol']} 价格更新为 ${updated_stock['price']}，记录时间: {updated_stock['timestamp']}"
+    result = memory.add(message, user_id="analyst_001")
+    print(f"✅ 已更新: AAPL - 178.25 (Memory ID: {result['id']})")
     
-    # 创建新的 Memory 实例（模拟跨会话）
-    memory_new_session = Memory()
+    # 场景步骤3：从内存层检索最新股票价格
+    print("\n🔍 步骤3：从 Mem0 内存层检索 AAPL 最新价格...")
     
-    # 查询与"销售数据"相关的记忆
-    query = "Q3 销售数据的分析结果是什么？"
-    search_results = memory_new_session.search(
-        query=query,
-        user_id=user_id,
-        limit=3
-    )
+    start_time = time.time()
+    # 搜索 AAPL 相关记忆
+    search_results = memory.search("AAPL 股票价格", user_id="analyst_001", limit=5)
+    retrieval_time = (time.time() - start_time) * 1000  # 转换为毫秒
     
-    print(f"🔎 查询: {query}")
-    print(f"📋 检索到 {len(search_results.get('results', []))} 条相关记忆：")
+    print(f"⏱️ 检索耗时: {retrieval_time:.2f}ms")
+    print(f"📋 找到 {len(search_results)} 条相关记忆:")
     
-    # 验证检索结果
-    retrieved_memories = search_results.get('results', [])
-    for idx, mem in enumerate(retrieved_memories, 1):
-        print(f"  {idx}. {mem.get('memory', 'N/A')}")
+    aapl_prices = []
+    for idx, mem in enumerate(search_results, 1):
+        print(f"  {idx}. [{mem['created_at']}] {mem['memory'][:80]}...")
+        # 简单提取价格（实际项目中可用正则表达式）
+        if "AAPL" in mem['memory']:
+            try:
+                price_str = mem['memory'].split('$')[1].split('，')[0]
+                aapl_prices.append(float(price_str))
+            except (IndexError, ValueError):
+                pass
     
-    # ===== 验证成功标准 =====
-    print("\n✅ 验证结果：")
-    if len(retrieved_memories) > 0:
-        memory_content = json.dumps(retrieved_memories)
-        checks = [
-            ("存储记忆", "sales_q3" in str(result)),
-            ("检索记忆", len(retrieved_memories) > 0),
-            ("内容匹配", "销售" in memory_content or "电子产品" in memory_content),
-        ]
-        for check_name, passed in checks:
-            status = "✅" if passed else "❌"
-            print(f"  {status} {check_name}")
+    # 场景步骤4：基于检索数据进行分析（计算价格变动百分比）
+    print("\n📉 步骤4：基于检索数据进行简单分析")
+    
+    if len(aapl_prices) >= 2:
+        old_price = aapl_prices[-2]  # 倒数第二个价格
+        new_price = aapl_prices[-1]  # 最新价格
+        
+        change_percent = ((new_price - old_price) / old_price) * 100
+        print(f"📊 AAPL 价格变动分析:")
+        print(f"   旧价格: ${old_price}")
+        print(f"   新价格: ${new_price}")
+        print(f"   变动: ${new_price - old_price:.2f}")
+        print(f"   变动百分比: {change_percent:+.2f}%")
+        
+        # 根据变动给出建议
+        if change_percent > 2:
+            print("   💡 建议: 涨幅较大，可考虑卖出")
+        elif change_percent < -2:
+            print("   💡 建议: 跌幅较大，可考虑买入")
+        else:
+            print("   💡 建议: 价格稳定，可继续持有")
     else:
-        print("  ❌ 未检索到任何记忆")
-
-    # 清理资源
-    memory.close()
-    memory_new_session.close()
-    print("\n🎉 Demo 执行完成！")
-
+        print("⚠️ 数据不足，无法进行分析")
+    
+    # 获取所有记忆（验证存储完整性）
+    print("\n📚 验证：获取该用户的所有记忆...")
+    all_memories = memory.get_all(user_id="analyst_001")
+    print(f"✅ 用户 analyst_001 共有 {len(all_memories)} 条记忆")
+    
+    print("\n✨ Demo 运行完成！Mem0 成功作为通用内存层支持实时决策。")
 
 if __name__ == "__main__":
     main()

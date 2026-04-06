@@ -1,17 +1,8 @@
-# mem0ai 核心依赖
+# Mem0 核心依赖
 mem0ai>=1.0.0
 
-# 向量存储（使用 Qdrant 本地模式）
-qdrant-client>=1.9.1
-
-# LLM 依赖（OpenAI 默认）
+# OpenAI 用于嵌入向量生成（可选，也可使用本地模型）
 openai>=1.90.0
 
-# 数据验证
+# 其他基础依赖
 pydantic>=2.7.3
-
-# 其他必需依赖
-pytz>=2024.1
-sqlalchemy>=2.0.31
-protobuf>=5.29.6,<7.0.0
-posthog>=3.5.0

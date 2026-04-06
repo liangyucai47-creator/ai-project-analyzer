@@ -1,17 +1,18 @@
-version: "3.8"
+version: '3.8'
 
 services:
   mem0-demo:
     build: .
-    container_name: mem0-ai-demo
+    container_name: mem0-market-demo
     environment:
-      # 从宿主环境变量读取 API Key
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      # 可选：配置自定义向量存储路径
-      - MEM0_VECTOR_STORE_PATH=/app/data/vector_store
+      # 如果使用 OpenAI 进行嵌入，需要提供 API Key
+      # 使用本地模型时，此变量可选
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      # Mem0 配置：使用本地内存存储（无需外部数据库）
+      - MEM0_VECTOR_STORE_PROVIDER=memory
     volumes:
-      # 持久化存储记忆数据
-      - ./data:/app/data
-    # 保持容器运行以便查看日志
-    stdin_open: true
-    tty: true
+      # 持久化本地向量存储数据
+      - mem0-data:/tmp/mem0
+
+volumes:
+  mem0-data:

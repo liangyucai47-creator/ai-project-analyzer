@@ -22,8 +22,8 @@ st.set_page_config(page_title="AI 项目分析团队", page_icon="🔍", layout=
 # 初始化数据库
 init_db()
 
-st.title("🔍 AI 项目分析团队")
-st.caption("基于 CrewAI 的多 Agent 协作系统 — 4 Agent 流水线自动分析 GitHub 项目")
+st.title("🔍 GitHub 项目 Demo 轻实现和测评")
+st.caption("输入仓库名 → 自动生成可运行 Demo + 工程落地评分 | CrewAI 4 Agent 流水线")
 
 # === 分析入口 ===
 st.header("🎯 分析新项目")

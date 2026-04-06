@@ -79,11 +79,11 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
             print(f"📦 保存了 {len(saved_files)} 个 MVP 文件")
 
             # 清理 demo 目录中的非代码文件（视频、音频、临时数据等）
+            from config import DEMO_DIR
+            demo_dir = os.path.join(DEMO_DIR, str(task_id))
             _cleanup_demo_artifacts(demo_dir)
 
             # 验证 Demo 可运行性
-            from config import DEMO_DIR
-            demo_dir = os.path.join(DEMO_DIR, str(task_id))
             if os.path.exists(demo_dir):
                 from services.demo_validator import validate_demo
                 validation = validate_demo(demo_dir)

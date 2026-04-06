@@ -1,0 +1,8 @@
+# 检查服务状态
+curl http://localhost:7860/api/v1/health
+
+# 查看容器日志
+docker-compose logs -f langflow-demo
+
+# 手动启动 Langflow 调试
+uv run langflow run --log-level debug

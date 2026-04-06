@@ -1,0 +1,33 @@
+version: '3.8'
+
+services:
+  langflow-demo:
+    build: .
+    container_name: langflow-mvp-demo
+    ports:
+      - "7860:7860"
+    environment:
+      # LLM API 配置
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - LLM_API_BASE=${LLM_API_BASE:-https://api.openai.com/v1}
+      - DEMO_LLM_MODEL=${DEMO_LLM_MODEL:-gpt-4o-mini}
+      
+      # Langflow 配置
+      - LANGFLOW_API_URL=http://127.0.0.1:7860
+      - LANGFLOW_API_KEY=${LANGFLOW_API_KEY:-}
+      
+      # 其他配置
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - langflow-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7860/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  langflow-data:

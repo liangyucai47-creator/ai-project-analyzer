@@ -23,6 +23,56 @@ def analyze():
     return jsonify({"task_id": task_id, "status": "running", "repo_name": repo_name}), 202
 
 
+@api_bp.route("/compare", methods=["POST"])
+def compare():
+    """批量分析多个仓库并返回对比结果（同步）"""
+    data = request.get_json()
+    repos = data.get("repos", [])
+
+    if not repos or len(repos) < 2:
+        return jsonify({"error": "至少需要 2 个仓库"}), 400
+    if len(repos) > 5:
+        return jsonify({"error": "最多支持 5 个仓库对比"}), 400
+
+    results = []
+    for repo in repos:
+        repo = repo.strip()
+        if not repo:
+            continue
+        try:
+            from services.analyzer_service import run_analysis
+            tid = run_analysis(repo)
+            with get_db_ctx() as conn:
+                ev = conn.execute(
+                    "SELECT verdict, score, summary FROM evaluations WHERE task_id = ?", (tid,)
+                ).fetchone()
+                val = conn.execute(
+                    "SELECT passed, score as val_score FROM demo_validations WHERE task_id = ?", (tid,)
+                ).fetchone()
+                tu = conn.execute(
+                    "SELECT total_tokens, estimated_cost FROM token_usage WHERE task_id = ?", (tid,)
+                ).fetchone()
+
+            results.append({
+                "repo": repo,
+                "task_id": tid,
+                "verdict": dict(ev)["verdict"] if ev else None,
+                "score": dict(ev)["score"] if ev else None,
+                "summary": dict(ev)["summary"] if ev else None,
+                "demo_passed": dict(val)["passed"] if val else None,
+                "demo_score": dict(val)["val_score"] if val else None,
+                "tokens": dict(tu)["total_tokens"] if tu else None,
+                "cost": dict(tu)["estimated_cost"] if tu else None,
+            })
+        except Exception as e:
+            results.append({"repo": repo, "error": str(e)[:200]})
+
+    # 按评分排序
+    results.sort(key=lambda x: x.get("score") or 0, reverse=True)
+
+    return jsonify({"repos": len(repos), "results": results})
+
+
 @api_bp.route("/tasks", methods=["GET"])
 def list_tasks():
     """获取任务列表"""

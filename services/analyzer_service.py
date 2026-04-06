@@ -3,6 +3,7 @@ import time
 import json
 import os
 import re
+import requests
 from models.database import get_db_ctx
 from agents.crew import create_crew
 from config import DEMO_DIR
@@ -79,10 +80,10 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
 
             # 验证 Demo 可运行性
             from config import DEMO_DIR
-            demo_path = os.path.join(DEMO_DIR, str(task_id))
-            if os.path.exists(demo_path):
+            demo_dir = os.path.join(DEMO_DIR, str(task_id))
+            if os.path.exists(demo_dir):
                 from services.demo_validator import validate_demo
-                validation = validate_demo(demo_path)
+                validation = validate_demo(demo_dir)
                 with get_db_ctx() as conn:
                     conn.execute(
                         """INSERT INTO demo_validations (task_id, passed, score, checks_json, env_vars)
@@ -98,6 +99,38 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                     for c in validation["checks"]:
                         icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
                         print(f"  {icon} {c['name']}: {c['message']}")
+
+                    # 自动修复循环（最多 2 次）
+                    if progress_queue:
+                        progress_queue.put({
+                            "type": "status", "agent": "mvp_generator",
+                            "message": f"⚠️ Demo 验证未通过，尝试自动修复..."
+                        })
+
+                    fix_result = _auto_fix_demo(demo_dir, mvp_content, repo_name, validation)
+                    if fix_result:
+                        print(f"🔧 自动修复成功")
+                        if progress_queue:
+                            progress_queue.put({
+                                "type": "status", "agent": "mvp_generator",
+                                "message": f"🔧 Demo 修复成功，重新验证..."
+                            })
+                        # 重新验证
+                        validation2 = validate_demo(demo_path)
+                        with get_db_ctx() as conn:
+                            conn.execute(
+                                """UPDATE demo_validations SET passed=?, score=?, checks_json=?
+                                   WHERE task_id=?""",
+                                (validation2["passed"], validation2["score"],
+                                 json.dumps(validation2["checks"], ensure_ascii=False),
+                                 task_id),
+                            )
+                        if validation2["passed"]:
+                            print(f"✅ 修复后验证通过 (score={validation2['score']})")
+                        else:
+                            print(f"⚠️ 修复后仍未通过 (score={validation2['score']})")
+                    else:
+                        print(f"🔧 自动修复失败或超时")
 
         # 记录 token 用量和成本估算
         if hasattr(result, 'token_usage') and result.token_usage:
@@ -231,6 +264,105 @@ def _save_demo_files(task_id: int, content: str) -> list:
             saved.append(filename)
 
     return saved
+
+
+# === 自动修复 ===
+
+def _auto_fix_demo(demo_dir: str, original_content: str, repo_name: str,
+                   validation: dict, max_retries: int = 1) -> bool:
+    """
+    自动修复 Demo：把错误信息 + 原始代码喂回 LLM 重新生成。
+    """
+    import os as _os
+    from crewai import LLM
+
+    # 收集错误信息
+    errors = []
+    for c in validation["checks"]:
+        if c["status"] == "fail":
+            errors.append(f"- {c['name']}: {c['message']}")
+    if not errors:
+        return False
+
+    # 读取当前 app.py
+    app_py_path = _os.path.join(demo_dir, "app.py")
+    current_code = ""
+    if _os.path.exists(app_py_path):
+        with open(app_py_path) as f:
+            current_code = f.read()
+
+    # 获取真实源码示例
+    real_code_hint = ""
+    try:
+        from config import GITHUB_TOKEN
+        headers = {"Accept": "application/vnd.github.raw+json"}
+        if GITHUB_TOKEN:
+            headers["Authorization"] = f"token {GITHUB_TOKEN}"
+        resp = requests.get(
+            f"https://api.github.com/repos/{repo_name}/readme",
+            headers=headers, timeout=10
+        )
+        if resp.ok:
+            readme = resp.text[:5000]
+            code_blocks = re.findall(r'```(?:python|bash)?\n(.*?)```', readme, re.DOTALL)
+            if code_blocks:
+                real_code_hint = "\n".join(code_blocks[:3])
+    except Exception:
+        pass
+
+    fix_prompt = f"""你是 Python 代码修复专家。以下 Demo 运行失败了，请修复。
+
+## 项目: {repo_name}
+## 运行错误:
+{chr(10).join(errors)}
+
+## 当前 app.py:
+```python
+{current_code}
+```
+
+## 真实项目示例:
+```python
+{real_code_hint or '(无法获取)'}
+```
+
+## 要求:
+1. 只修复代码，不改变文件结构
+2. 修复所有运行错误
+3. 如需新依赖，输出 requirements.txt
+4. 基于真实 API，禁止编造
+5. 输出格式: ```python\\n...``` 和 ```requirements.txt\\n...```
+
+只输出代码，不解释。
+"""
+
+    try:
+        llm = LLM(
+            model=_os.getenv("LLM_MODEL_MVP", "moonshot-v1-32k"),
+            api_key=_os.getenv("LLM_API_KEY"),
+            base_url=_os.getenv("LLM_API_BASE", "https://api.moonshot.cn/v1"),
+        )
+        result = llm.call(messages=[{"role": "user", "content": fix_prompt}])
+        fixed = str(result)
+
+        pattern = r'```(\S+)\s*\n(.*?)```'
+        matches = re.findall(pattern, fixed, re.DOTALL)
+
+        updated = False
+        for filename, file_content in matches:
+            filename = filename.strip().rstrip(":")
+            if not filename or len(filename) > 100:
+                continue
+            file_path = _os.path.join(demo_dir, filename)
+            with open(file_path, "w", encoding="utf-8") as f:
+                f.write(file_content.strip() + "\n")
+            updated = True
+
+        return updated
+
+    except Exception as e:
+        print(f"  🔧 修复失败: {str(e)[:200]}")
+        return False
 
 
 # === 成本估算 ===

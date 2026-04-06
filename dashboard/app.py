@@ -25,6 +25,47 @@ init_db()
 st.title("🔍 GitHub 项目 Demo 轻实现和测评")
 st.caption("输入仓库名 → 自动生成可运行 Demo + 工程落地评分 | CrewAI 4 Agent 流水线")
 
+# === 项目对比 ===
+with st.expander("📊 项目对比（2-5 个仓库）"):
+    compare_input = st.text_area(
+        "输入多个仓库（每行一个）",
+        placeholder="crewAIInc/crewAI\nlangchain-ai/langchain\nmicrosoft/autogen",
+        height=120
+    )
+    if st.button("开始对比", key="compare_btn"):
+        repos = [r.strip() for r in compare_input.strip().split('\n') if r.strip()]
+        if len(repos) < 2:
+            st.warning("至少需要 2 个仓库")
+        elif len(repos) > 5:
+            st.warning("最多支持 5 个仓库")
+        else:
+            from services.analyzer_service import run_analysis
+            import pandas as pd
+            progress = st.progress(0, text="分析中...")
+            rows = []
+            for i, repo in enumerate(repos):
+                progress.progress((i + 1) / len(repos), text=f"正在分析 {repo}...")
+                try:
+                    tid = run_analysis(repo)
+                    with get_db_ctx() as conn:
+                        ev = conn.execute("SELECT verdict, score, summary FROM evaluations WHERE task_id=?", (tid,)).fetchone()
+                        tu = conn.execute("SELECT total_tokens, estimated_cost FROM token_usage WHERE task_id=?", (tid,)).fetchone()
+                        val = conn.execute("SELECT passed FROM demo_validations WHERE task_id=?", (tid,)).fetchone()
+                    rows.append({
+                        "仓库": repo,
+                        "评分": dict(ev)["score"] if ev else "N/A",
+                        "标签": dict(ev)["verdict"] if ev else "N/A",
+                        "总结": dict(ev)["summary"] if ev else "N/A",
+                        "Demo可运行": "✅" if val and dict(val)["passed"] else "❌",
+                        "成本(¥)": f'{dict(tu)["estimated_cost"]:.4f}' if tu else "N/A",
+                        "Token": dict(tu)["total_tokens"] if tu else 0,
+                    })
+                except Exception as e:
+                    rows.append({"仓库": repo, "评分": "❌", "标签": "失败", "总结": str(e)[:100], "Demo可运行": "N/A", "成本(¥)": "N/A", "Token": 0})
+            progress.empty()
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            progress.progress(1.0, text="对比完成")
+
 # === 分析入口 ===
 st.header("🎯 分析新项目")
 col1, col2 = st.columns([3, 1])

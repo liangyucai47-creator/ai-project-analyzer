@@ -110,6 +110,13 @@ def create_crew(repo_name: str) -> Crew:
         - 严格遵循场景规格文档定义的流程
         - API Key 通过环境变量传入
         - 包含中文注释
+        - 必须包含 Token 统计功能：在 Demo 开始和结束时统计 LLM API 调用的 token 消耗
+          （如果项目有 LLM API 调用）。实现方式：
+          a. 用环境变量获取 LLM_API_KEY（项目分析的 Key，非 OPENAI_API_KEY）
+             和 LLM_API_BASE（如 https://api.moonshot.cn/v1）
+          b. 在 Demo 中用 openai 库调用 LLM 时，优先使用 LLM_API_KEY + LLM_API_BASE
+          c. 统计 prompt_tokens 和 completion_tokens，在 Demo 结束时打印汇总
+          d. 如果项目本身不需要 LLM（纯本地计算），则在 README 中说明无需 LLM
         """,
         agent=mvp_generator,
         expected_output="MVP Demo 代码（多文件格式，基于场景规格）",

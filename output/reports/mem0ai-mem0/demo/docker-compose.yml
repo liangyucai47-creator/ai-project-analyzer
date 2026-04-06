@@ -3,16 +3,16 @@ version: '3.8'
 services:
   mem0-demo:
     build: .
-    container_name: mem0-market-demo
+    container_name: mem0-demo
     environment:
-      # 如果使用 OpenAI 进行嵌入，需要提供 API Key
-      # 使用本地模型时，此变量可选
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      # Mem0 配置：使用本地内存存储（无需外部数据库）
-      - MEM0_VECTOR_STORE_PROVIDER=memory
+      # LLM API 配置（支持 OpenAI 或兼容 API，如 Moonshot）
+      - LLM_API_KEY=${LLM_API_KEY:-${OPENAI_API_KEY}}
+      - LLM_API_BASE=${LLM_API_BASE:-}  # 如 https://api.moonshot.cn/v1
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}  # 兼容原有变量名
     volumes:
-      # 持久化本地向量存储数据
-      - mem0-data:/tmp/mem0
+      # 持久化 mem0 本地数据（SQLite 和向量存储）
+      - mem0-data:/root/.mem0
+    command: python app.py
 
 volumes:
   mem0-data:

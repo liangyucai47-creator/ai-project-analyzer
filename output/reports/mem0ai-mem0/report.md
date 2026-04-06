@@ -7,7 +7,7 @@
 #### 仓库名称、描述、star/fork/license
 - **名称**: mem0ai/mem0
 - **描述**: Universal memory layer for AI Agents
-- **Stars**: 52061
+- **Stars**: 52064
 - **Forks**: 5834
 - **License**: Apache-2.0
 
@@ -28,6 +28,7 @@
 
 #### 最近 issue 摘要
 - **最近 20 个 Issues**:
+  - #4725 [open] feat(skills): introduce Mem0 skill graph with dedicated CLI and Vercel AI SDK skills
   - #4724 [closed] fix: use npx npm@latest for OIDC trusted publishing
   - #4610 [closed] openclaw-mem0: support OpenClaw-native secret refs instead of plugin-side ${ENV} resolution
   - #4549 [closed] openclaw-mem0 v0.4.0: autoRecall silent failure — `before_agent_start` hook does not fire for interactive sessions
@@ -47,7 +48,6 @@
   - #4663 [open] fix: use OS-appropriate data directory instead of /tmp for vector stores
   - #4719 [closed] feat(memory): replace single-pass contradiction updates with classified resolution pipeline + HITL session overrides
   - #4613 [open] Add deepseek.ts to src/llms with corresponding unit tests. Updates fa…
-  - #4718 [open] fix: use native AsyncOpenAI in AsyncMemory instead of asyncio.to_thread
 
 #### release 活跃度
 - **最近 5 个 Releases**:
@@ -83,7 +83,7 @@ Install sdk via npm:
 npm install mem0ai
 ```
 
-### CLI
+###
 
 ## 📊 Analyst
 
@@ -95,238 +95,276 @@ npm install mem0ai
 - **Python**: 61.1%，作为主要开发语言，用于后端逻辑和数据处理。
 - **TypeScript**: 28.9%，用于前端开发和Node.js环境。
 - **MDX**: 4.8%，用于Markdown文档和组件。
-- **Jupyter Notebook**: 2.9%，用于数据分析和原型设计。
-- **JavaScript**: 1.1%，可能用于前端或Node.js环境。
-- **Shell**: 0.7%，用于编写脚本和自动化任务。
-- **Makefile**: 0.2%，用于构建和编译任务。
-- **Dockerfile**: 0.1%，用于容器化部署。
-- **CSS/SCSS**: 0.2%，用于前端样式。
-- **Mako**: 0.0%，用于模板渲染。
-- **Bru**: 0.0%，未知用途。
+- **Jupyter Notebook**: 2.9%，用于数据分析和可视化。
+- **JavaScript**: 1.1%，可能用于前端开发。
+- **Shell/Makefile/Dockerfile**: 用于构建和部署流程。
+- **CSS/SCSS/Mako/Bru**: 少量用于前端样式和模板。
 
 **框架和库：**
-- 根据Issue摘要和Release信息，项目可能依赖于以下框架和库：
-  - **OpenClaw**: 用于多代理内存配置和集成。
-  - **PGVector**: 用于向量存储和相似度计算。
-  - **AsyncOpenAI**: 用于异步AI接口调用。
+- **Mem0 Node SDK**: 提供Node.js环境的SDK支持。
+- **Mem0 Python CLI**: 提供Python环境的命令行工具。
+- **Mem0 OpenClaw Plugin**: 与OpenClaw集成的插件。
 
 **数据库：**
-- 项目未明确提及数据库使用，但考虑到内存层和AI代理的需求，可能使用内存数据库如Redis或基于文档的数据库如MongoDB。
+- 项目中没有明确提及使用的数据库技术，但考虑到其作为AI代理的通用记忆层，可能涉及到内存数据库或NoSQL数据库来存储和管理记忆数据。
 
 **AI依赖：**
-- **DeepSeek**: 提到添加DeepSeek.ts，可能用于深度搜索和知识抽取。
-- **AsyncMemory**: 用于异步内存访问和处理。
+- 项目作为AI代理的记忆层，可能依赖于机器学习模型和自然语言处理技术，但没有明确提及具体的AI框架或库。
 
 #### 2. 依赖复杂度（1-5分）
 
 **评分：3**
 
-项目涉及多种语言和技术栈，包括Python、TypeScript、JavaScript等，以及多个框架和库。虽然依赖项较多，但考虑到项目的通用性和模块化设计，依赖复杂度处于中等水平。
+项目涉及多种语言和技术栈，包括Python、TypeScript、JavaScript等，以及与OpenClaw等外部系统的集成。虽然依赖项较多，但考虑到其作为一个通用记忆层，这种复杂度是合理的。整体依赖复杂度中等。
 
 #### 3. 部署难度（低/中/高），是否需要 GPU
 
 **部署难度：中**
 
-项目提供自托管和托管平台两种部署方式，自托管需要手动安装SDK和CLI工具，涉及环境配置和依赖管理。托管平台则简化了部署流程，但需要与Mem0平台集成。项目未明确提及GPU需求，但考虑到AI代理和内存层的计算需求，可能需要GPU加速。
+项目提供自托管和托管平台两种部署方式。自托管需要通过pip和npm安装SDK，涉及构建和部署流程，对开发者有一定要求。托管平台则简化了部署过程，但需要与Mem0 Platform集成。整体部署难度中等。
+
+**是否需要GPU：**
+项目作为AI代理的记忆层，主要涉及数据处理和存储，对计算资源要求不高，不需要GPU。
 
 #### 4. 预估环境搭建时间
 
 **预估时间：2-4小时**
 
-对于自托管部署，需要安装Python、Node.js环境，配置依赖项，搭建数据库和AI接口。整个过程可能需要2-4小时，具体取决于网络环境和硬件配置。
+对于自托管部署，需要安装Python、Node.js环境，配置SDK和CLI工具，以及可能的数据库和外部系统集成。整个过程预计需要2-4小时，具体取决于开发者的熟悉程度和环境配置的复杂性。
 
 #### 5. 潜在风险区域
 
-1. **API密钥管理**：项目涉及SDK和API密钥的使用，需要妥善管理密钥，防止泄露。
-2. **数据库配置**：项目可能使用内存数据库或文档数据库，需要正确配置数据库连接和权限。
-3. **版本兼容性**：项目涉及多个语言和技术栈，需要确保依赖项的版本兼容性，避免冲突。
-4. **异步AI接口调用**：项目使用AsyncOpenAI进行异步AI接口调用，需要处理异步编程的复杂性和错误处理。
+1. **API密钥管理**：项目涉及与Mem0 Platform的集成，需要妥善管理API密钥和访问权限，防止泄露和滥用。
+2. **数据库配置**：如果项目使用外部数据库，需要正确配置数据库连接和权限，确保数据安全和一致性。
+3. **版本兼容性**：项目涉及多种语言和技术栈，需要关注不同组件之间的版本兼容性，避免因版本不匹配导致的问题。
 
 #### 6. 项目核心能力提取（1-3个）
 
-1. **通用内存层**：项目作为AI代理的通用内存层，能够为不同的AI代理提供统一的内存访问和管理接口。
-2. **多代理内存配置**：通过OpenClaw插件，项目支持多代理的内存配置和集成，满足复杂场景下的需求。
-3. **异步AI接口调用**：项目使用AsyncOpenAI实现异步AI接口调用，提高AI代理的响应速度和并发处理能力。
+1. **通用记忆层**：作为AI代理的通用记忆层，项目能够存储和管理不同AI代理的记忆数据，支持跨代理的记忆共享和协同。
+2. **多语言支持**：项目支持Python、TypeScript等多种语言，能够与不同技术栈的AI代理和系统进行集成和交互。
+3. **插件化扩展**：通过OpenClaw插件等机制，项目支持灵活的插件化扩展，能够根据不同需求定制和扩展记忆层的功能。
 
 ## 🎯 Scenario Designer
 
 ## 应用场景
-验证mem0ai/mem0作为AI代理的通用内存层，能够存储和检索特定信息，以支持快速决策。
+验证mem0ai/mem0作为AI代理的通用记忆层，能够存储和检索特定信息，并支持跨代理记忆共享。
 
 ## 用户故事
-作为数据分析师，我想要通过mem0ai/mem0快速检索和存储关键数据点，以便在进行市场分析时能够迅速做出基于数据的决策。
+作为数据分析师，我想要通过mem0ai/mem0快速检索和共享AI代理收集的市场数据，以便快速做出投资决策。
 
 ## 核心验证点
-- **验证点1**：mem0ai/mem0能否作为一个通用内存层存储信息。
-- **验证点2**：mem0ai/mem0是否能够快速检索存储的信息。
-- **验证点3**：mem0ai/mem0在处理信息时的响应速度是否满足实时决策需求。
+- **验证点1**：mem0ai/mem0能否存储特定信息（如市场数据）并成功检索。
+- **验证点2**：mem0ai/mem0是否支持跨AI代理的记忆共享。
 
 ## 场景流程
-1. **步骤1**：安装mem0ai/mem0 SDK。
-2. **步骤2**：使用SDK将一组市场数据（例如股票价格）存储到mem0ai/mem0内存层。
-3. **步骤3**：模拟市场变化，通过SDK从mem0ai/mem0内存层检索最新的股票价格信息。
-4. **步骤4**：根据检索到的信息，进行简单的数据分析（例如计算价格变动百分比）。
+1. **步骤1**：使用mem0ai/mem0的SDK或API将市场数据存储到记忆层。
+2. **步骤2**：模拟另一个AI代理请求相同的市场数据。
+3. **步骤3**：验证第二个AI代理能否成功检索到第一个代理存储的市场数据。
 
 ## 输入/输出
 - **输入**：
-  - 市场数据（股票价格）。
+  - 市场数据：由第一个AI代理生成或收集的数据。
 - **预期输出**：
-  - 成功存储和检索市场数据的确认信息。
-  - 基于检索数据的简单分析结果（价格变动百分比）。
+  - 成功检索的市场数据：第二个AI代理能够获取到与第一个AI代理存储的相同市场数据。
 
 ## 成功标准
-- **标准1**：市场数据能够成功存储到mem0ai/mem0内存层。
-- **标准2**：能够从mem0ai/mem0内存层快速检索到最新的市场数据。
-- **标准3**：基于检索数据的分析结果与预期一致。
+- **标准1**：市场数据能够被成功存储到mem0ai/mem0的记忆层。
+- **标准2**：第二个AI代理能够检索到与第一个AI代理存储的相同市场数据。
 
 ## 约束条件
-- **外部依赖**：需要Python环境和mem0ai/mem0 SDK。
-- **预估复杂度**：低，因为场景只涉及SDK的基本使用，不涉及数据库或多服务部署。
+- **外部依赖**：需要mem0ai/mem0的SDK或API接口，可以使用mock数据和API进行测试。
+- **预估复杂度**：低，因为场景只涉及数据的存储和检索，不涉及复杂的数据库操作或多服务交互。
 
 ## 为什么这个场景适合
-这个场景体现了mem0ai/mem0的核心价值，即作为AI代理的通用内存层，能够快速存储和检索信息，支持实时决策。通过模拟数据分析师的工作流程，我们可以验证mem0ai/mem0在实际应用中的性能和效率，确保它能够满足快速数据处理的需求。
+这个场景体现了mem0ai/mem0的核心价值，即作为AI代理的通用记忆层，能够存储和管理记忆数据，并支持跨代理的记忆共享。通过这个场景，我们可以验证mem0ai/mem0在实际应用中的数据存储和检索能力，以及其支持跨代理记忆共享的能力，这对于AI代理的协同工作和信息共享至关重要。
 
 ## 🛠️ MVP Generator
 
-Based on the project structure and scenario requirements, here is the minimum viable demo:
-
 ```app.py
 """
-Mem0 AI 最小可运行 Demo - 市场数据分析场景
-验证 Mem0 作为通用内存层存储和检索市场数据的能力
+mem0ai/mem0 最小可运行 Demo
+场景：验证 AI Agent 间跨代理记忆共享 - 市场数据存储与检索
 """
 
 import os
-import time
-from datetime import datetime
+from typing import Dict, List
+
+# 使用 openai 库进行 LLM 调用和 Token 统计
+from openai import OpenAI
 from mem0 import Memory
 
-# 从环境变量获取配置
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+
+class TokenTracker:
+    """Token 消耗统计器"""
+    def __init__(self):
+        self.total_prompt_tokens = 0
+        self.total_completion_tokens = 0
+        self.call_count = 0
+
+    def add_usage(self, prompt_tokens: int, completion_tokens: int):
+        """添加一次 API 调用的 Token 消耗"""
+        self.total_prompt_tokens += prompt_tokens
+        self.total_completion_tokens += completion_tokens
+        self.call_count += 1
+
+    def report(self):
+        """打印 Token 消耗报告"""
+        total = self.total_prompt_tokens + self.total_completion_tokens
+        print("\n" + "="*50)
+        print("📊 Token 消耗统计")
+        print("="*50)
+        print(f"API 调用次数: {self.call_count}")
+        print(f"Prompt Tokens: {self.total_prompt_tokens}")
+        print(f"Completion Tokens: {self.total_completion_tokens}")
+        print(f"总 Token 消耗: {total}")
+        print("="*50)
+
+
+class MarketDataAgent:
+    """模拟市场数据分析 Agent"""
+    def __init__(self, agent_id: str, memory: Memory, llm_client: OpenAI, tracker: TokenTracker):
+        self.agent_id = agent_id
+        self.memory = memory
+        self.llm = llm_client
+        self.tracker = tracker
+
+    def store_market_data(self, data: str) -> Dict:
+        """步骤1: 存储市场数据到记忆层"""
+        print(f"\n🤖 [{self.agent_id}] 正在存储市场数据...")
+        
+        # 使用 LLM 提取关键信息并存储
+        messages = [{"role": "user", "content": f"市场数据报告: {data}"}]
+        
+        # 添加到记忆层 (infer=True 会自动提取关键事实)
+        result = self.memory.add(messages, agent_id=self.agent_id)
+        
+        print(f"✅ 已存储记忆，ID: {[r['id'] for r in result.get('results', [])]}")
+        return result
+
+    def query_market_data(self, query: str) -> List[str]:
+        """步骤2/3: 检索市场数据"""
+        print(f"\n🔍 [{self.agent_id}] 正在查询: '{query}'")
+        
+        # 从记忆层搜索相关数据（不指定 agent_id 以验证跨代理共享）
+        results = self.memory.search(query=query, limit=3)
+        
+        memories = []
+        for item in results.get("results", []):
+            memory_text = item.get("memory", "")
+            memories.append(memory_text)
+            print(f"  📌 检索到: {memory_text[:100]}...")
+        
+        return memories
+
+    def analyze_with_llm(self, query: str, memories: List[str]) -> str:
+        """使用 LLM 分析检索到的数据"""
+        context = "\n".join(f"- {m}" for m in memories)
+        prompt = f"""基于以下市场数据记忆回答问题：
+{context}
+
+问题: {query}"""
+
+        response = self.llm.chat.completions.create(
+            model="gpt-4.1-nano-2025-04-14",
+            messages=[{"role": "user", "content": prompt}]
+        )
+        
+        # 统计 Token 消耗
+        usage = response.usage
+        self.tracker.add_usage(usage.prompt_tokens, usage.completion_tokens)
+        
+        return response.choices[0].message.content
+
 
 def main():
-    """主函数：演示存储和检索市场数据"""
+    """Demo 主流程"""
+    print("🚀 Mem0 跨代理记忆共享 Demo 启动")
+    print("="*50)
     
-    # 初始化 Memory（使用本地内存存储）
-    # 场景步骤1：初始化 Mem0 SDK
-    print("🚀 初始化 Mem0 内存层...")
+    # 从环境变量获取配置
+    llm_api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
+    llm_api_base = os.getenv("LLM_API_BASE")  # 如 https://api.moonshot.cn/v1
+    
+    if not llm_api_key:
+        print("❌ 错误: 请设置 LLM_API_KEY 或 OPENAI_API_KEY 环境变量")
+        return
+    
+    # 初始化 LLM 客户端
+    client_kwargs = {"api_key": llm_api_key}
+    if llm_api_base:
+        client_kwargs["base_url"] = llm_api_base
+        print(f"🌐 使用自定义 API 端点: {llm_api_base}")
+    
+    llm_client = OpenAI(**client_kwargs)
+    
+    # 初始化记忆层和 Token 追踪器
     memory = Memory()
+    tracker = TokenTracker()
     
-    # 场景步骤2：存储市场数据（股票价格）
-    print("\n📊 步骤2：存储市场数据到 Mem0 内存层")
+    # 模拟两个不同的 AI Agent
+    agent_1 = MarketDataAgent("market_collector_001", memory, llm_client, tracker)
+    agent_2 = MarketDataAgent("analyst_002", memory, llm_client, tracker)
     
-    stock_data = [
-        {"symbol": "AAPL", "price": 175.50, "timestamp": datetime.now().isoformat()},
-        {"symbol": "GOOGL", "price": 142.30, "timestamp": datetime.now().isoformat()},
-        {"symbol": "MSFT", "price": 380.20, "timestamp": datetime.now().isoformat()},
-    ]
+    # ========== 步骤1: Agent 1 存储市场数据 ==========
+    market_data = """
+    2024年1月15日市场报告：
+    - AAPL 股价上涨 3.2%，收于 $185.50
+    - TSLA 下跌 1.5%，收于 $240.30
+    - 纳斯达克指数上涨 1.2%
+    - 科技股整体表现强劲，AI 板块领涨
+    """
+    agent_1.store_market_data(market_data)
     
-    # 存储股票信息到内存层
-    for stock in stock_data:
-        message = f"股票 {stock['symbol']} 当前价格为 ${stock['price']}，记录时间: {stock['timestamp']}"
-        result = memory.add(message, user_id="analyst_001")
-        print(f"✅ 已存储: {stock['symbol']} - {stock['price']} (Memory ID: {result['id']})")
+    # ========== 步骤2 & 3: Agent 2 检索 Agent 1 存储的数据 ==========
+    # 关键验证点：不指定 agent_id，验证跨代理记忆共享
+    query = "AAPL 和 TSLA 的最新股价是多少？"
+    memories = agent_2.query_market_data(query)
     
-    # 模拟市场变化 - 更新价格
-    print("\n📈 模拟市场变化，更新股票价格...")
-    updated_stock = {"symbol": "AAPL", "price": 178.25, "timestamp": datetime.now().isoformat()}
-    message = f"股票 {updated_stock['symbol']} 价格更新为 ${updated_stock['price']}，记录时间: {updated_stock['timestamp']}"
-    result = memory.add(message, user_id="analyst_001")
-    print(f"✅ 已更新: AAPL - 178.25 (Memory ID: {result['id']})")
-    
-    # 场景步骤3：从内存层检索最新股票价格
-    print("\n🔍 步骤3：从 Mem0 内存层检索 AAPL 最新价格...")
-    
-    start_time = time.time()
-    # 搜索 AAPL 相关记忆
-    search_results = memory.search("AAPL 股票价格", user_id="analyst_001", limit=5)
-    retrieval_time = (time.time() - start_time) * 1000  # 转换为毫秒
-    
-    print(f"⏱️ 检索耗时: {retrieval_time:.2f}ms")
-    print(f"📋 找到 {len(search_results)} 条相关记忆:")
-    
-    aapl_prices = []
-    for idx, mem in enumerate(search_results, 1):
-        print(f"  {idx}. [{mem['created_at']}] {mem['memory'][:80]}...")
-        # 简单提取价格（实际项目中可用正则表达式）
-        if "AAPL" in mem['memory']:
-            try:
-                price_str = mem['memory'].split('$')[1].split('，')[0]
-                aapl_prices.append(float(price_str))
-            except (IndexError, ValueError):
-                pass
-    
-    # 场景步骤4：基于检索数据进行分析（计算价格变动百分比）
-    print("\n📉 步骤4：基于检索数据进行简单分析")
-    
-    if len(aapl_prices) >= 2:
-        old_price = aapl_prices[-2]  # 倒数第二个价格
-        new_price = aapl_prices[-1]  # 最新价格
+    if memories:
+        print(f"\n✅ 验证成功！Agent 2 成功检索到 Agent 1 存储的数据")
+        print(f"   共检索到 {len(memories)} 条相关记忆")
         
-        change_percent = ((new_price - old_price) / old_price) * 100
-        print(f"📊 AAPL 价格变动分析:")
-        print(f"   旧价格: ${old_price}")
-        print(f"   新价格: ${new_price}")
-        print(f"   变动: ${new_price - old_price:.2f}")
-        print(f"   变动百分比: {change_percent:+.2f}%")
-        
-        # 根据变动给出建议
-        if change_percent > 2:
-            print("   💡 建议: 涨幅较大，可考虑卖出")
-        elif change_percent < -2:
-            print("   💡 建议: 跌幅较大，可考虑买入")
-        else:
-            print("   💡 建议: 价格稳定，可继续持有")
+        # 使用 LLM 分析数据
+        analysis = agent_2.analyze_with_llm(query, memories)
+        print(f"\n📈 LLM 分析结果:\n{analysis}")
     else:
-        print("⚠️ 数据不足，无法进行分析")
+        print("\n⚠️ 未检索到相关记忆")
     
-    # 获取所有记忆（验证存储完整性）
-    print("\n📚 验证：获取该用户的所有记忆...")
-    all_memories = memory.get_all(user_id="analyst_001")
-    print(f"✅ 用户 analyst_001 共有 {len(all_memories)} 条记忆")
+    # 清理资源
+    memory.close()
     
-    print("\n✨ Demo 运行完成！Mem0 成功作为通用内存层支持实时决策。")
+    # 打印 Token 消耗统计
+    tracker.report()
+    
+    print("\n✨ Demo 执行完毕！")
+
 
 if __name__ == "__main__":
     main()
 ```
 
 ```requirements.txt
-# Mem0 核心依赖
+# mem0ai/mem0 最小依赖
 mem0ai>=1.0.0
-
-# OpenAI 用于嵌入向量生成（可选，也可使用本地模型）
 openai>=1.90.0
-
-# 其他基础依赖
-pydantic>=2.7.3
 ```
 
 ```Dockerfile
-# 使用 Python 3.11 作为基础镜像
 FROM python:3.11-slim
 
-# 设置工作目录
 WORKDIR /app
 
-# 设置环境变量
-ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1
-
-# 安装系统依赖
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
-# 复制依赖文件并安装
+# 安装依赖
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # 复制应用代码
 COPY app.py .
 
-# 运行应用
+# 设置环境变量（实际值通过 docker-compose 或运行时传入）
+ENV PYTHONUNBUFFERED=1
+
+# 运行 Demo
 CMD ["python", "app.py"]
 ```
 
@@ -336,159 +374,160 @@ version: '3.8'
 services:
   mem0-demo:
     build: .
-    container_name: mem0-market-demo
+    container_name: mem0-demo
     environment:
-      # 如果使用 OpenAI 进行嵌入，需要提供 API Key
-      # 使用本地模型时，此变量可选
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      # Mem0 配置：使用本地内存存储（无需外部数据库）
-      - MEM0_VECTOR_STORE_PROVIDER=memory
+      # LLM API 配置（支持 OpenAI 或兼容 API，如 Moonshot）
+      - LLM_API_KEY=${LLM_API_KEY:-${OPENAI_API_KEY}}
+      - LLM_API_BASE=${LLM_API_BASE:-}  # 如 https://api.moonshot.cn/v1
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}  # 兼容原有变量名
     volumes:
-      # 持久化本地向量存储数据
-      - mem0-data:/tmp/mem0
+      # 持久化 mem0 本地数据（SQLite 和向量存储）
+      - mem0-data:/root/.mem0
+    command: python app.py
 
 volumes:
   mem0-data:
 ```
 
 ```README.md
-# Mem0 AI 最小可运行 Demo
+# Mem0 跨代理记忆共享 Demo
+
+本 Demo 验证 mem0ai/mem0 作为 AI Agent 通用记忆层的核心能力：存储特定信息并支持跨代理记忆共享。
 
 ## 场景说明
 
-本 Demo 验证 **Mem0** 作为 AI 代理的通用内存层，支持数据分析师快速存储和检索市场数据（股票价格），以支持实时决策。
-
-## 验证点
-
-1. ✅ Mem0 能否作为通用内存层存储信息
-2. ✅ Mem0 是否能快速检索存储的信息
-3. ✅ Mem0 处理信息的响应速度是否满足实时决策需求
+模拟数据分析师使用场景：
+1. **Agent 1 (market_collector_001)**: 收集并存储市场数据
+2. **Agent 2 (analyst_002)**: 检索 Agent 1 存储的数据进行分析
+3. **验证点**: Agent 2 能否成功获取 Agent 1 的记忆
 
 ## 快速开始
 
-### 方式一：本地运行
+### 方式一：Docker 一键启动（推荐）
 
 ```bash
-# 1. 克隆或下载本 Demo 文件
-# 2. 安装依赖
-pip install -r requirements.txt
+# 1. 设置环境变量
+export LLM_API_KEY="your-api-key"
+# 可选：使用自定义 API 端点（如 Moonshot）
+export LLM_API_BASE="https://api.moonshot.cn/v1"
 
-# 3. 运行 Demo
-python app.py
-```
-
-### 方式二：Docker 一键启动
-
-```bash
-# 构建并运行
+# 2. 启动 Demo
 docker-compose up --build
 ```
 
-## 运行流程
+### 方式二：本地运行
 
-Demo 按以下步骤执行：
+```bash
+# 1. 安装依赖
+pip install -r requirements.txt
 
-1. **初始化**：创建 Memory 实例（使用本地内存存储）
-2. **存储数据**：将股票价格（AAPL、GOOGL、MSFT）存储到 Mem0
-3. **模拟变化**：更新 AAPL 价格
-4. **检索数据**：从 Mem0 搜索 AAPL 相关价格信息
-5. **数据分析**：计算价格变动百分比并给出建议
-6. **验证完整性**：确认所有数据已正确存储
+# 2. 设置环境变量
+export LLM_API_KEY="your-api-key"
 
-## 环境变量
+# 3. 运行
+python app.py
+```
+
+## 环境变量说明
 
 | 变量名 | 说明 | 必需 |
 |--------|------|------|
-| `OPENAI_API_KEY` | OpenAI API Key（用于嵌入向量） | 可选* |
-
-*本 Demo 默认使用本地嵌入模型，无需 OpenAI Key。如需使用 OpenAI 嵌入，请设置此变量。
+| `LLM_API_KEY` | LLM API 密钥（优先使用） | 是 |
+| `OPENAI_API_KEY` | OpenAI API 密钥（兼容） | 是（若未设 LLM_API_KEY） |
+| `LLM_API_BASE` | 自定义 API 端点（如 Moonshot、DeepSeek） | 否 |
 
 ## 预期输出
 
 ```
-🚀 初始化 Mem0 内存层...
+🚀 Mem0 跨代理记忆共享 Demo 启动
+==================================================
 
-📊 步骤2：存储市场数据到 Mem0 内存层
-✅ 已存储: AAPL - 175.5 (Memory ID: xxx)
-✅ 已存储: GOOGL - 142.3 (Memory ID: xxx)
-...
+🤖 [market_collector_001] 正在存储市场数据...
+✅ 已存储记忆，ID: ['xxx']
 
-📈 模拟市场变化，更新股票价格...
+🔍 [analyst_002] 正在查询: 'AAPL 和 TSLA 的最新股价是多少？'
+  📌 检索到: 市场数据报告: 2024年1月15日...
 
-🔍 步骤3：从 Mem0 内存层检索 AAPL 最新价格...
-⏱️ 检索耗时: 15.23ms
-📋 找到 2 条相关记忆:
+✅ 验证成功！Agent 2 成功检索到 Agent 1 存储的数据
 
-📉 步骤4：基于检索数据进行简单分析
-📊 AAPL 价格变动分析:
-   旧价格: $175.5
-   新价格: $178.25
-   变动: $2.75
-   变动百分比: +1.57%
-   💡 建议: 价格稳定，可继续持有
-
-✨ Demo 运行完成！
+==================================================
+📊 Token 消耗统计
+==================================================
+API 调用次数: 1
+Prompt Tokens: xxx
+Completion Tokens: xxx
+总 Token 消耗: xxx
+==================================================
 ```
 
-## 技术说明
+## 核心 API 说明
 
-- **存储后端**：默认使用本地内存向量存储（`qdrant-client` 的内存模式）
-- **嵌入模型**：默认使用 `sentence-transformers` 本地模型，无需外部 API
-- **检索延迟**：通常在 10-50ms 范围内，满足实时决策需求
+- `memory.add(messages, agent_id="xxx")`: 添加记忆，指定 agent_id
+- `memory.search(query, limit=3)`: 搜索记忆（跨代理检索时不指定 agent_id）
+- `memory.close()`: 清理资源
+
+## Token 统计
+
+Demo 自动统计所有 LLM API 调用的 Token 消耗：
+- Prompt Tokens: 输入 token 数
+- Completion Tokens: 输出 token 数
+- 结果在 Demo 结束时打印
 ```
 
 ## 📝 Reviewer
 
 ### 最终工程评估报告
 
-#### 结论标签：[可落地]
+#### 1. 结论标签
+[可落地]
 
-#### 评分：8
+#### 2. 评分
+8分
 
-#### 一句话总结：
-mem0ai/mem0 是一个成熟、可部署的AI代理通用内存层解决方案。
+#### 3. 一句话总结
+mem0ai/mem0 是一个成熟、可落地的AI代理通用记忆层解决方案。
 
-#### 成本估算：
-- **GPU需求**：低，项目未明确提及GPU需求，但AI代理和内存层的计算需求可能需要GPU加速。
-- **API成本（月）**：取决于使用情况，托管平台可能涉及额外费用。
-- **基础设施成本（月）**：自托管情况下，基础设施成本取决于服务器规格和使用量。
+#### 4. 成本估算
+- **GPU需求**：不需要
+- **API成本（月）**：取决于使用的LLM API，如OpenAI，成本可能在$5-$100/月不等
+- **基础设施成本（月）**：自托管部署成本取决于服务器规模，预计$10-$50/月
 
-#### 避坑警告：
-⚠️1. 密钥管理：妥善管理SDK和API密钥，防止泄露。
-⚠️2. 版本兼容性：确保依赖项的版本兼容性，避免冲突。
+#### 5. 避坑警告
+⚠️1. API密钥管理：需要妥善管理API密钥和访问权限，防止泄露和滥用。
+⚠️2. 版本兼容性：项目涉及多种语言和技术栈，需要关注不同组件之间的版本兼容性。
 
-#### 替代方案：
-1. Redis：作为内存数据库，可用于存储和检索信息。
-2. MongoDB：基于文档的数据库，适用于存储结构化数据。
-3. Faiss：用于高效相似性搜索和向量存储。
+#### 6. 替代方案
+1. OpenClaw：另一种AI代理框架，也支持记忆层功能。
+2. DeepSeek：基于向量搜索的AI代理记忆层解决方案。
 
-#### 适用/不适用场景：
+#### 7. 适用/不适用场景
 **适用场景**：
-1. 实时数据分析和决策支持。
-2. AI代理的统一内存访问和管理。
-3. 需要快速检索和存储信息的场景。
+1. AI代理的跨代理记忆共享和协同工作。
+2. 需要存储和管理大量AI代理记忆数据的场景。
 
 **不适用场景**：
-1. 需要极高数据持久性的应用。
-2. 没有网络连接的离线环境。
-3. 对GPU计算资源有严格限制的环境。
+1. 对计算资源要求极高的场景，如大规模图像处理。
+2. 需要GPU加速的场景。
 
-#### MVP 评估：
-Demo实现了场景规格，验证了mem0ai/mem0作为通用内存层存储和检索市场数据的能力，以及基于检索数据进行简单分析的功能。Demo的可运行性和代表性良好，能够合理验证项目的核心价值。
+#### 8. MVP 评估
+Demo实现了场景规格，验证了mem0ai/mem0作为AI代理通用记忆层的核心能力，包括存储特定信息和支持跨代理记忆共享。Demo的可运行性和代表性较好。
+
+### 场景设计评价
+该场景合理验证了mem0ai/mem0的核心价值，即作为AI代理的通用记忆层，能够存储和管理记忆数据，并支持跨代理的记忆共享。通过模拟数据分析师使用场景，验证了mem0ai/mem0在实际应用中的数据存储和检索能力，以及其支持跨代理记忆共享的能力，这对于AI代理的协同工作和信息共享至关重要。
 
 ## 📋 最终评估
 - 标签: [可落地]
-- 评分: 8
-- 总结: mem0ai/mem0 是一个成熟、可部署的AI代理通用内存层解决方案。
+- 评分: None
+- 总结: mem0ai/mem0 是一个成熟、可落地的AI代理通用记忆层解决方案。
 
 ## 🧪 Demo 验证
 - 通过: ✅ (score=0.8)
-  ⚠️ 环境变量: 检测到 1 个环境变量: OPENAI_API_KEY
+  ⚠️ 环境变量: 检测到 3 个环境变量: LLM_API_BASE, LLM_API_KEY, OPENAI_API_KEY
   ✅ 文件完整性: 5/5 文件存在
   ✅ 语法检查: Python 语法正确
-  ✅ 运行验证: ✅ 真实运行成功 (安装了 3 个包)
+  ✅ 运行验证: ✅ 真实运行成功 (安装了 2 个包)
   ✅ Docker 配置: 格式正确
 
 ## 💰 Token 消耗
-- Prompt: 34,470 / Completion: 28,983 / Total: 5,487
-- 成本: ¥0.4136
+- Prompt: 43,168 / Completion: 37,250 / Total: 5,918
+- 成本: ¥0.518

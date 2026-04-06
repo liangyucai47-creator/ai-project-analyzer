@@ -170,27 +170,38 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
                     return False, f"依赖安装失败: 包 {pkg.group(1) if pkg else 'unknown'} 不存在", ""
                 return False, f"依赖安装失败: {err.split(chr(10))[-1][:200]}", ""
 
-        # 准备环境变量 — 注入 mock 值
+        # 准备环境变量 — 优先使用项目 .env 中的真实值，缺失的用 mock
         env = os.environ.copy()
-        # Mock 常见 API Key
-        mock_env = {
-            "OPENAI_API_KEY": "sk-fake-for-validation",
-            "ANTHROPIC_API_KEY": "sk-ant-fake",
-            "GROQ_API_KEY": "gsk-fake",
-            "KIMI_API_KEY": "sk-kimi-fake",
-            "MOONSHOT_API_KEY": "sk-moonshot-fake",
-            "MOONSHOT_API_BASE": "https://api.moonshot.cn/v1",
-            "LLM_API_KEY": "sk-fake",
-            "LLM_API_BASE": "https://api.moonshot.cn/v1",
-            "GITHUB_TOKEN": "ghp_fake",
-            "DATABASE_URL": "sqlite:///test.db",
-            "REDIS_URL": "redis://localhost:6379/0",
-            "CHROMA_DB_PATH": os.path.join(tmp_dir, "chroma_test"),
-        }
-        env.update(mock_env)
-        # 也 mock 检测到的自定义变量
+        # 尝试从项目 .env 加载真实 API Key
+        project_env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+        real_env = {}
+        if os.path.exists(project_env_path):
+            with open(project_env_path) as ef:
+                for line in ef:
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        key, _, value = line.partition("=")
+                        real_env[key.strip()] = value.strip().strip("\"'")
+
+        # 常见 API Key：真实值优先，否则 mock
+        env_keys = [
+            "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY",
+            "KIMI_API_KEY", "MOONSHOT_API_KEY", "DEEPSEEK_API_KEY",
+            "MOONSHOT_API_BASE", "LLM_API_KEY", "LLM_API_BASE",
+            "GITHUB_TOKEN", "DATABASE_URL", "REDIS_URL",
+        ]
+        for key in env_keys:
+            if key in real_env and real_env[key]:
+                env[key] = real_env[key]
+            elif key not in env:
+                env[key] = "sk-fake-for-validation"
+        # CHROMA_DB_PATH 用临时目录
+        env["CHROMA_DB_PATH"] = os.path.join(tmp_dir, "chroma_test")
+        # 检测到的自定义变量也用真实值
         for var in env_vars:
-            if var not in env:
+            if var not in env and var in real_env:
+                env[var] = real_env[var]
+            elif var not in env:
                 env[var] = "test_value_for_validation"
 
         # 运行 app.py（超时控制）

@@ -8,17 +8,28 @@ from agents.crew import create_crew
 from config import DEMO_DIR
 
 
-def run_analysis(repo_name: str) -> int:
+def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
     """执行完整的多 Agent 分析流程，返回 task_id"""
 
-    with get_db_ctx() as conn:
-        cursor = conn.execute("INSERT INTO tasks (repo_name) VALUES (?)", (repo_name,))
-        task_id = cursor.lastrowid
+    if task_id is None:
+        with get_db_ctx() as conn:
+            cursor = conn.execute("INSERT INTO tasks (repo_name) VALUES (?)", (repo_name,))
+            task_id = cursor.lastrowid
+    else:
+        with get_db_ctx() as conn:
+            conn.execute("UPDATE tasks SET status = 'running' WHERE id = ?", (task_id,))
 
+    def _emit(agent: str, message: str):
+        if progress_queue:
+            progress_queue.put({"type": "status", "agent": agent, "message": message})
+
+    _emit("system", f"开始分析 {repo_name}...")
     start_time = time.time()
 
     try:
         crew = create_crew(repo_name)
+
+        _emit("researcher", "🔍 正在搜集项目信息（GitHub API）...")
         result = crew.kickoff(inputs={"repo_name": repo_name})
         final_output = str(result)
         elapsed = time.time() - start_time
@@ -26,7 +37,10 @@ def run_analysis(repo_name: str) -> int:
         # CrewAI 1.x: 通过 result.tasks_output 访问各 task 输出
         agent_outputs = {}
         if hasattr(result, 'tasks_output') and result.tasks_output:
+            agent_names = ["researcher", "analyst", "mvp_generator", "reviewer"]
             for idx, task_output in enumerate(result.tasks_output):
+                agent_name = agent_names[idx] if idx < len(agent_names) else "unknown"
+                _emit(agent_name, f"✅ {agent_name} 完成")
                 agent_name = _agent_name_from_task(idx)
                 content = str(task_output.raw) if hasattr(task_output, 'raw') else str(task_output)
                 content = content.strip()

@@ -35,14 +35,39 @@ with col2:
     analyze_btn = st.button("开始分析", type="primary", use_container_width=True)
 
 if analyze_btn and repo_name:
-    with st.spinner(f"正在分析 {repo_name}，预计 60-90 秒..."):
-        try:
-            from services.analyzer_service import run_analysis
-            task_id = run_analysis(repo_name)
-            st.success(f"✅ 分析完成！任务 #{task_id}")
-            st.rerun()
-        except Exception as e:
-            st.error(f"分析失败: {e}")
+    # 异步启动分析
+    from services.task_executor import start_analysis
+    task_id = start_analysis(repo_name)
+
+    # 实时显示进度
+    from services.task_executor import get_task_queue, cleanup_task
+    q = get_task_queue(task_id)
+
+    if q:
+        progress_placeholder = st.empty()
+        with progress_placeholder.container():
+            st.info(f"🔄 正在分析 {repo_name}...")
+
+        while True:
+            try:
+                event = q.get(timeout=120)
+            except Exception:
+                break
+
+            if event is None:
+                break
+
+            with progress_placeholder.container():
+                if event["type"] == "status":
+                    st.code(f"🤖 {event['agent']}: {event['message']}")
+                elif event["type"] == "done":
+                    st.success(f"✅ 分析完成！任务 #{event['task_id']}")
+                elif event["type"] == "error":
+                    st.error(f"❌ {event['message']}")
+
+        cleanup_task(task_id)
+        st.rerun()
+
 elif analyze_btn and not repo_name:
     st.warning("请输入仓库名称")
 

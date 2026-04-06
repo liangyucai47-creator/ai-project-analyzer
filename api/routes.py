@@ -1,4 +1,5 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, Response
+import json as json_mod
 from models.database import get_db_ctx
 
 api_bp = Blueprint("api", __name__)
@@ -6,7 +7,7 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.route("/analyze", methods=["POST"])
 def analyze():
-    """触发分析任务"""
+    """触发分析任务（异步，立即返回 task_id）"""
     data = request.get_json()
     repo_name = data.get("repo_name", "").strip()
 
@@ -14,12 +15,12 @@ def analyze():
         return jsonify({"error": "repo_name is required"}), 400
 
     try:
-        from services.analyzer_service import run_analysis
-        task_id = run_analysis(repo_name)
+        from services.task_executor import start_analysis
+        task_id = start_analysis(repo_name)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-    return jsonify({"task_id": task_id, "status": "done", "repo_name": repo_name}), 201
+    return jsonify({"task_id": task_id, "status": "running", "repo_name": repo_name}), 202
 
 
 @api_bp.route("/tasks", methods=["GET"])
@@ -111,3 +112,29 @@ def stats():
         "avg_duration_sec": round(avg_duration, 1) if avg_duration else 0,
         "verdict_distribution": {dict(v)["verdict"]: dict(v)["cnt"] for v in verdicts},
     })
+
+
+@api_bp.route("/progress/<int:task_id>", methods=["GET"])
+def progress_stream(task_id):
+    """SSE 实时进度推送"""
+    from services.task_executor import get_task_queue, cleanup_task
+
+    q = get_task_queue(task_id)
+    if not q:
+        return jsonify({"error": "Task not found or already completed"}), 404
+
+    def generate():
+        try:
+            while True:
+                event = q.get(timeout=120)
+                if event is None:
+                    yield f"data: {json_mod.dumps({'type': 'end'})}\n\n"
+                    break
+                yield f"data: {json_mod.dumps(event)}\n\n"
+        except Exception:
+            yield f"data: {json_mod.dumps({'type': 'end'})}\n\n"
+        finally:
+            cleanup_task(task_id)
+
+    return Response(generate(), mimetype="text/event-stream",
+                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

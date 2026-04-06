@@ -116,7 +116,7 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                                 "message": f"🔧 Demo 修复成功，重新验证..."
                             })
                         # 重新验证
-                        validation2 = validate_demo(demo_path)
+                        validation2 = validate_demo(demo_dir)
                         with get_db_ctx() as conn:
                             conn.execute(
                                 """UPDATE demo_validations SET passed=?, score=?, checks_json=?
@@ -154,6 +154,12 @@ def run_analysis(repo_name: str, progress_queue=None, task_id=None) -> int:
                      cost),
                 )
             print(f"💰 Token: {getattr(tu, 'total_tokens', 0)} | 估算成本: ¥{cost:.4f}")
+
+        # 自动导出报告到 output/reports/{repo-name}/
+        try:
+            _export_report(task_id, repo_name)
+        except Exception as e:
+            print(f"⚠️ 报告导出失败: {e}")
 
         with get_db_ctx() as conn:
             conn.execute(
@@ -232,6 +238,60 @@ def _parse_evaluation(content: str) -> dict:
         "pitfalls": pitfalls,
         "alternatives": alternatives,
     }
+
+
+# === 报告导出 ===
+
+def _export_report(task_id: int, repo_name: str):
+    """自动导出完整报告 + Demo 到 output/reports/{repo-name}/"""
+    import shutil as _shutil
+    output_dir = os.path.join("output", "reports", repo_name.replace("/", "-"))
+    os.makedirs(output_dir, exist_ok=True)
+
+    with get_db_ctx() as conn:
+        lines = [f"# {repo_name} 分析报告", ""]
+        names = {"researcher": "🔍 Researcher", "analyst": "📊 Analyst",
+                 "mvp_generator": "🛠️ MVP Generator", "reviewer": "📝 Reviewer"}
+        for r in conn.execute("SELECT agent_name, content FROM agent_reports WHERE task_id=? ORDER BY id", (task_id,)).fetchall():
+            lines.append(f"## {names.get(r[0], r[0])}")
+            lines.append("")
+            lines.append(r[1])
+            lines.append("")
+
+        ev = conn.execute("SELECT verdict, score, summary FROM evaluations WHERE task_id=?", (task_id,)).fetchone()
+        if ev:
+            lines.append("## 📋 最终评估")
+            lines.append(f"- 标签: {ev[0]}")
+            lines.append(f"- 评分: {ev[1]}")
+            lines.append(f"- 总结: {ev[2]}")
+            lines.append("")
+
+        v = conn.execute("SELECT passed, score, checks_json FROM demo_validations WHERE task_id=?", (task_id,)).fetchone()
+        if v:
+            lines.append("## 🧪 Demo 验证")
+            lines.append(f"- 通过: {'✅' if v[0] else '❌'} (score={v[1]})")
+            for c in json.loads(v[2]):
+                icon = {"pass": "✅", "fail": "❌", "warn": "⚠️"}.get(c["status"], "?")
+                lines.append(f"  {icon} {c['name']}: {c['message']}")
+            lines.append("")
+
+        tu = conn.execute("SELECT total_tokens, prompt_tokens, completion_tokens, estimated_cost FROM token_usage WHERE task_id=?", (task_id,)).fetchone()
+        if tu:
+            lines.append("## 💰 Token 消耗")
+            lines.append(f"- Prompt: {tu[0]:,} / Completion: {tu[1]:,} / Total: {tu[2]:,}")
+            lines.append(f"- 成本: ¥{tu[3]}")
+
+    with open(os.path.join(output_dir, "report.md"), "w") as f:
+        f.write("\n".join(lines))
+
+    demo_src = os.path.join(DEMO_DIR, str(task_id))
+    demo_dst = os.path.join(output_dir, "demo")
+    if os.path.exists(demo_src):
+        if os.path.exists(demo_dst):
+            _shutil.rmtree(demo_dst)
+        _shutil.copytree(demo_src, demo_dst)
+
+    print(f"📄 报告已导出: {output_dir}/report.md")
 
 
 def _save_demo_files(task_id: int, content: str) -> list:

@@ -6,7 +6,7 @@ from crewai import Agent
 def get_llm():
     from crewai import LLM
     return LLM(
-        model=os.getenv("LLM_MODEL_MVP", "moonshot-v1-32k"),
+        model=os.getenv("LLM_MODEL_MVP", "kimi-k2.5"),
         api_key=os.getenv("LLM_API_KEY"),
         base_url=os.getenv("LLM_API_BASE", "https://api.moonshot.cn/v1"),
     )

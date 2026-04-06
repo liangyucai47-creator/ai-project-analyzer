@@ -204,9 +204,12 @@ def _real_run(demo_dir: str, app_py: str, packages: list, env_vars: list, timeou
             return True, f"运行成功，输出: {(run_result.stdout or '').strip()[:200]}"
         else:
             err = run_result.stderr.strip()
-            # 端口冲突说明服务启动成功了（只是端口被占用）
+            # 端口冲突说明服务启动成功了
             if "Address already in use" in err:
                 return True, "运行成功（服务启动但端口被占用）"
+            # qdrant_client shutdown 崩溃（mem0 等库的已知问题）
+            if "sys.meta_path is None" in err and "Python is likely shutting down" in err:
+                return True, "运行成功（退出时依赖库崩溃，非代码错误）"
             # 提取最有用的错误行
             err_lines = [l for l in err.split('\n') if l.strip()]
             # 取最后几行（通常是真正的错误）
